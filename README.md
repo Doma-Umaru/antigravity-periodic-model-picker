@@ -37,6 +37,8 @@
 
 本插件采用 `chuanban-antigravity-theme-patch` 社区扩展的原子标记块协议（`/* __AG_PLUGIN_PERIODIC_MODEL_PICKER_START__ */`），会完整保留你现有的 `user/custom.js` 与 `user/custom.css` 自定义代码，并在首次写入前自动生成 `.periodic-picker.bak` 备份；保存后约 **2.5 秒**自动热重载生效，**无需重启 Antigravity**。
 
+### 方式一：通过 Git 克隆安装
+
 ```bash
 # 1. 克隆仓库
 git clone https://github.com/Doma-Umaru/antigravity-periodic-model-picker.git
@@ -50,6 +52,15 @@ node install.mjs status
 
 # 4. 无损卸载（仅剥离本插件标记块，保留你原有的自定义代码）
 node install.mjs uninstall
+```
+
+### 方式二：直接下载 Release 压缩包
+
+1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.3.0.zip`）。
+2. 解压到本地任意目录后，在该目录打开终端并执行：
+
+```bash
+node install.mjs install
 ```
 
 > 如需指定非默认的 `theme-patch/user` 路径（例如在 WSL 中操作 Windows 宿主客户端），可追加 `--target-dir <路径>`，加 `--json` 可输出机器可读 JSON。
@@ -82,6 +93,13 @@ antigravity-periodic-model-picker/
 ├── LICENSE                    # MIT 开源许可协议
 └── README.md                  # 说明文档
 ```
+
+## 特别鸣谢
+
+- **船板（[@Anarcadia](https://github.com/Anarcadia)）** 与 **[`chuanban-antigravity-theme-patch`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)**：提供了精美稳定的 Antigravity 主题、字体与汉化底座，以及非侵入式的 `user/custom.{js,css}` 热重载社区扩展槽位，让各类衍生 UI 插件能够优雅共存。
+- **Google Antigravity（反重力）**：从元素周期表选型创意、118 元素交互界面与右键思考深度子菜单实现，到实机调试与自动化测试全程协同完成本项目。
+
+---
 
 ## 免责说明
 

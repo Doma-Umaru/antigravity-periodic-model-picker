@@ -4,3 +4,4 @@ desktop.ini
 *.log
 *.bak
 node_modules/
+dist/
