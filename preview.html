@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="zh-CN" data-ag-theme-mode="dark" data-ag-lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity Periodic Model Picker — Interactive Preview</title>
+  <link rel="stylesheet" href="./periodic-model-picker.css" />
+  <style>
+    :root {
+      --background: #f5f4f0;
+      --foreground: #1e2024;
+      --popover: #ffffff;
+      --popover-foreground: #1e2024;
+      --card: #f7f6f3;
+      --muted-foreground: #6b7280;
+      --border: rgba(15, 23, 42, 0.12);
+      --primary: #3d6470;
+    }
+
+    body.dark {
+      --background: #141518;
+      --foreground: #eceef2;
+      --popover: #1b1c20;
+      --popover-foreground: #eceef2;
+      --card: #23252a;
+      --muted-foreground: #969da9;
+      --border: rgba(255, 255, 255, 0.1);
+      --primary: #7cc4fa;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: "Google Sans Flex", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .demo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--popover) 85%, transparent);
+    }
+
+    .demo-toolbar-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .demo-toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .demo-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .demo-btn.is-on {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+
+    .demo-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 28px 16px 40px;
+      position: relative;
+    }
+
+    .demo-greeting {
+      position: absolute;
+      top: 14%;
+      text-align: center;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .demo-greeting h1 {
+      font-size: 26px;
+      font-weight: 400;
+      margin: 12px 0 0;
+      letter-spacing: -0.01em;
+    }
+
+    .demo-composer-wrap {
+      position: relative;
+      width: min(680px, calc(100vw - 32px));
+    }
+
+    .demo-composer {
+      position: relative;
+      border-radius: 16px;
+      padding: 14px 16px 10px;
+      background: var(--popover);
+      border: 1px solid var(--border);
+      box-shadow: 0 0 0 1px rgba(124, 196, 250, 0.16), 0 14px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .demo-input {
+      font-size: 13.5px;
+      color: var(--muted-foreground);
+      min-height: 44px;
+      line-height: 1.5;
+    }
+
+    .demo-composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+      gap: 10px;
+    }
+
+    .demo-trigger {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--foreground);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .demo-trigger:hover {
+      background: rgba(128, 128, 128, 0.12);
+    }
+
+    /* Native Antigravity-like popover container */
+    .demo-popper-wrapper {
+      position: fixed;
+      left: 50%;
+      bottom: 132px;
+      transform: translate3d(-50%, 0, 0);
+      z-index: 50;
+    }
+
+    .demo-popper-wrapper[hidden] {
+      display: none;
+    }
+
+    .native-outer-shell {
+      width: 260px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(24, 25, 29, 0.72);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+    }
+
+    body:not(.dark) .native-outer-shell {
+      background: rgba(255, 255, 255, 0.8);
+    }
+
+    /* Simulate chuanban-antigravity-theme-patch/core/theme.css line 720 override */
+    [role="menu"] span {
+      font-weight: 400 !important;
+      color: var(--popover-foreground) !important;
+    }
+
+    .native-menu {
+      position: relative;
+      width: 100%;
+      border-radius: 12px;
+      color: var(--popover-foreground);
+      padding: 6px;
+    }
+
+    .native-header {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      padding: 6px 8px 4px;
+    }
+
+    .native-row {
+      appearance: none;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--popover-foreground);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .native-row:hover {
+      background: rgba(128, 128, 128, 0.12);
+    }
+
+    .native-row-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .native-row-label {
+      white-space: nowrap;
+    }
+
+    .native-pill {
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(128, 128, 128, 0.16);
+      color: var(--muted-foreground);
+    }
+
+    .native-new {
+      font-size: 10.5px;
+      color: #60a5fa;
+      font-weight: 600;
+    }
+
+    .native-row-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted-foreground);
+      font-size: 11px;
+    }
+
+    .native-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 6px 2px;
+    }
+
+    .native-upgrade-card {
+      margin-top: 6px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+    }
+
+    .native-upgrade-sub {
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .native-upgrade-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: var(--foreground);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Effort submenu */
+    .effort-submenu {
+      position: fixed;
+      z-index: 80;
+      min-width: 150px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: var(--popover-foreground);
+      padding: 5px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+    }
+
+    .effort-submenu[hidden] {
+      display: none;
+    }
+  </style>
+</head>
+<body class="dark" data-agy-theme="dark">
+  <div class="demo-toolbar">
+    <div class="demo-toolbar-title">
+      <span>⚛</span>
+      <span>Antigravity Periodic Model Picker — 离线交互预览</span>
+    </div>
+    <div class="demo-toolbar-actions">
+      <button class="demo-btn is-on" id="btn-toggle-popover" type="button">关闭/打开选模型弹窗</button>
+      <button class="demo-btn is-on" id="btn-toggle-theme" type="button">主题: 深色</button>
+      <button class="demo-btn is-on" id="btn-toggle-lang" type="button">语言: 中文</button>
+      <button class="demo-btn" id="btn-toggle-future" type="button">模拟未来更多元素模型</button>
+    </div>
+  </div>
+
+  <div class="demo-stage">
+    <div class="demo-greeting">
+      <svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" opacity="0.4">
+        <path d="M12 3c-2.5 5.5-5.5 11.5-8 16h3.2c1.2-2.7 3.1-4.2 4.8-4.2s3.6 1.5 4.8 4.2H20c-2.5-4.5-5.5-10.5-8-16z"/>
+      </svg>
+      <h1 id="greeting-text">很高兴见到你，接下来做什么？</h1>
+    </div>
+
+    <div class="demo-composer-wrap">
+      <div class="demo-composer">
+        <div class="demo-input" id="composer-placeholder">
+          众所周知你们是以元素周期表命名模型的，点击下方模型按钮切换或预览周期表选模型弹窗...
+        </div>
+        <div class="demo-composer-bar">
+          <button
+            type="button"
+            class="demo-trigger"
+            id="model-trigger"
+            data-testid="model-selector-trigger"
+            aria-controls="model-menu"
+            aria-expanded="true"
+          >
+            <span id="trigger-label">编排器 Gemini 4 Neon · 超高</span>
+            <span>⌄</span>
+          </button>
+          <span style="font-size: 11px; color: var(--muted-foreground);">左键点击模型直接切换，右键点击模型弹出思考深度二级菜单</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- React createPortal()-like direct body portal container -->
+  <div data-portal-root>
+    <div class="demo-popper-wrapper" id="popper-wrapper" data-radix-popper-content-wrapper>
+      <div class="native-outer-shell">
+        <div class="native-menu" id="model-menu" role="menu" aria-label="Models"></div>
+      </div>
+    </div>
+    <div class="effort-submenu" id="effort-submenu" role="menu" hidden></div>
+  </div>
+
+  <script>
+    (function () {
+      const state = {
+        lang: 'zh',
+        dark: true,
+        future: false,
+        open: true,
+        activeId: 'orch-neon',
+        effortById: {
+          'g4-neon': '中',
+          'g4-carbon': '中',
+          'g4-hydrogen': '中',
+          'g4-argon': '高',
+          'g5-helium': '中',
+          'g5-titanium': '高',
+          'g5-gold': '超高',
+          'claude-opus': '中',
+          'claude-sonnet': '中',
+          'gpt-54': '中'
+        },
+        submenuOwnerId: null
+      };
+
+      const EFFORT_LEVELS_ZH = ['最低', '低', '中', '高', '超高'];
+      const EFFORT_LEVELS_EN = ['Minimal', 'Low', 'Medium', 'High', 'Extra High'];
+
+      function geminiSvg() {
+        return '<svg viewBox="0 0 16 16" width="14" height="14"><path fill="#60a5fa" d="M8 1c.7 3.6 3.4 6.3 7 7-3.6.7-6.3 3.4-7 7-.7-3.6-3.4-6.3-7-7 3.6-.7 6.3-3.4 7-7z"/></svg>';
+      }
+      function claudeSvg() {
+        return '<svg viewBox="0 0 16 16" width="14" height="14"><path fill="#d97757" d="M8 1.5l1.3 4 3.9-1.7-2.4 3.4 3.7 1.8-4.1.4.8 4.1-3.2-2.7-3.2 2.7.8-4.1-4.1-.4 3.7-1.8-2.4-3.4 3.9 1.7z"/></svg>';
+      }
+      function gptSvg() {
+        return '<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#10a37f" stroke-width="1.6"/></svg>';
+      }
+      function chevronSvg() {
+        return '<svg class="lucide-chevron-right" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>';
+      }
+      function checkSvg() {
+        return '<svg class="lucide-check" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>';
+      }
+      function infoSvg() {
+        return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+      }
+
+      function getModels() {
+        const base = [
+          { id: 'g4-neon', name: 'Gemini 4 Neon', family: 'gemini', isNew: true, hasSubmenu: true },
+          { id: 'g4-carbon', name: 'Gemini 4 Carbon', family: 'gemini', isNew: true, hasSubmenu: true },
+          { id: 'g4-hydrogen', name: 'Gemini 4 Hydrogen', family: 'gemini', isNew: true, hasSubmenu: true },
+          {
+            id: 'orch-neon',
+            name: state.lang === 'zh' ? '编排器 Gemini 4 Neon · 超高' : 'Orchestrator Gemini 4 Neon · Extra High',
+            family: 'orchestrator',
+            isNew: true,
+            hasSubmenu: false
+          },
+          { id: 'claude-opus', name: 'Claude Opus 5.5', family: 'claude', isNew: true, hasSubmenu: true },
+          { id: 'claude-sonnet', name: 'Claude Sonnet 5.5', family: 'claude', isNew: true, hasSubmenu: true }
+        ];
+        if (state.future) {
+          base.splice(
+            3,
+            0,
+            { id: 'g4-argon', name: 'Gemini 4 Argon', family: 'gemini', isNew: true, hasSubmenu: true },
+            { id: 'g5-helium', name: 'Gemini 5 Helium', family: 'gemini', isNew: true, hasSubmenu: true },
+            { id: 'g5-titanium', name: 'Gemini 5 Titanium', family: 'gemini', isNew: true, hasSubmenu: true },
+            { id: 'g5-gold', name: 'Gemini 5 Gold', family: 'gemini', isNew: true, hasSubmenu: true }
+          );
+          base.push({ id: 'gpt-54', name: 'GPT-5.4', family: 'gpt', isNew: false, hasSubmenu: true });
+        }
+        return base;
+      }
+
+      function closeSubmenu() {
+        document.getElementById('effort-submenu').hidden = true;
+        state.submenuOwnerId = null;
+      }
+
+      function openEffortSubmenu(rowBtn, model) {
+        const sub = document.getElementById('effort-submenu');
+        sub.innerHTML = '';
+        const levels = state.lang === 'zh' ? EFFORT_LEVELS_ZH : EFFORT_LEVELS_EN;
+        const currentEff = state.effortById[model.id] || levels[2];
+
+        levels.forEach((lvl) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'native-row';
+          item.setAttribute('role', 'menuitemradio');
+          item.setAttribute('aria-checked', String(lvl === currentEff));
+          item.innerHTML = `<span>${lvl}</span><span>${lvl === currentEff ? checkSvg() : ''}</span>`;
+          item.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.effortById[model.id] = lvl;
+            state.activeId = model.id;
+            closeSubmenu();
+            renderNativeMenu();
+          });
+          sub.appendChild(item);
+        });
+
+        const rect = rowBtn.getBoundingClientRect();
+        sub.hidden = false;
+        const left = Math.min(window.innerWidth - 170, Math.max(12, rect.right + 8));
+        const top = Math.min(window.innerHeight - 190, Math.max(12, rect.top));
+        sub.style.left = left + 'px';
+        sub.style.top = top + 'px';
+        state.submenuOwnerId = model.id;
+      }
+
+      function renderNativeMenu() {
+        const menu = document.getElementById('model-menu');
+        const models = getModels();
+        const activeModel = models.find((m) => m.id === state.activeId) || models[0];
+        const eff = state.effortById[activeModel.id];
+        document.getElementById('trigger-label').textContent =
+          activeModel.hasSubmenu && eff ? `${activeModel.name} · ${eff}` : activeModel.name;
+
+        menu.innerHTML = '';
+
+        const header = document.createElement('div');
+        header.className = 'native-header';
+        header.textContent = state.lang === 'zh' ? '模型' : 'Model';
+        menu.appendChild(header);
+
+        models.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'native-row';
+          btn.setAttribute('role', 'menuitem');
+          const isAct = m.id === state.activeId;
+          btn.setAttribute('aria-checked', String(isAct));
+          if (m.hasSubmenu) btn.setAttribute('aria-haspopup', 'menu');
+
+          const effLabel = m.hasSubmenu ? (state.effortById[m.id] || (state.lang === 'zh' ? '中' : 'Medium')) : '';
+          const iconHtml =
+            m.family === 'claude' ? claudeSvg() : m.family === 'gpt' ? gptSvg() : m.family === 'gemini' ? geminiSvg() : '';
+          const newText = m.isNew ? (state.lang === 'zh' ? '新' : 'NEW') : '';
+
+          btn.innerHTML = `
+            <span class="native-row-left">
+              ${iconHtml}
+              <span class="native-row-label">${m.name}</span>
+              ${effLabel ? `<span class="native-pill">${effLabel}</span>` : ''}
+              ${newText ? `<span class="native-new">${newText}</span>` : ''}
+              ${infoSvg()}
+            </span>
+            <span class="native-row-right">
+              ${isAct ? checkSvg() : ''}
+              ${m.hasSubmenu ? chevronSvg() : ''}
+            </span>
+          `;
+
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeSubmenu();
+            state.activeId = m.id;
+            renderNativeMenu();
+          });
+
+          if (m.hasSubmenu) {
+            const triggerSub = () => openEffortSubmenu(btn, m);
+            btn.addEventListener('mouseenter', triggerSub);
+            btn.addEventListener('pointerenter', triggerSub);
+            btn.addEventListener('keydown', (e) => {
+              if (e.key === 'ArrowRight') triggerSub();
+            });
+          }
+
+          menu.appendChild(btn);
+        });
+
+        const sep = document.createElement('div');
+        sep.className = 'native-sep';
+        menu.appendChild(sep);
+
+        const usageBtn = document.createElement('button');
+        usageBtn.type = 'button';
+        usageBtn.className = 'native-row';
+        usageBtn.innerHTML = `
+          <span class="native-row-left"><span>◔</span><span>${state.lang === 'zh' ? '查看用量' : 'View Usage'}</span></span>
+          <span class="native-row-right">${chevronSvg()}</span>
+        `;
+        menu.appendChild(usageBtn);
+
+        const card = document.createElement('div');
+        card.className = 'native-upgrade-card';
+        card.innerHTML = `
+          <div>
+            <div style="font-weight: 600;">Google AI Pro</div>
+            <div class="native-upgrade-sub">Higher limits on AI Ultra</div>
+          </div>
+          <button type="button" class="native-upgrade-btn">Upgrade to AI Ultra</button>
+        `;
+        menu.appendChild(card);
+      }
+
+      document.getElementById('model-trigger').addEventListener('click', () => {
+        state.open = !state.open;
+        document.getElementById('popper-wrapper').hidden = !state.open;
+        closeSubmenu();
+      });
+
+      document.getElementById('btn-toggle-popover').addEventListener('click', () => {
+        state.open = !state.open;
+        document.getElementById('popper-wrapper').hidden = !state.open;
+        closeSubmenu();
+      });
+
+      document.getElementById('btn-toggle-theme').addEventListener('click', (e) => {
+        state.dark = !state.dark;
+        document.body.classList.toggle('dark', state.dark);
+        document.documentElement.setAttribute('data-ag-theme-mode', state.dark ? 'dark' : 'light');
+        document.body.setAttribute('data-agy-theme', state.dark ? 'dark' : 'light');
+        e.currentTarget.textContent = state.dark ? '主题: 深色' : '主题: 浅色';
+      });
+
+      document.getElementById('btn-toggle-lang').addEventListener('click', (e) => {
+        state.lang = state.lang === 'zh' ? 'en' : 'zh';
+        document.documentElement.setAttribute('data-ag-lang', state.lang === 'zh' ? 'zh-CN' : 'en');
+        e.currentTarget.textContent = state.lang === 'zh' ? '语言: 中文' : 'Language: EN';
+        document.getElementById('greeting-text').textContent =
+          state.lang === 'zh'
+            ? '很高兴见到你，接下来做什么？'
+            : 'Welcome back. What shall we build next?';
+        renderNativeMenu();
+      });
+
+      document.getElementById('btn-toggle-future').addEventListener('click', (e) => {
+        state.future = !state.future;
+        e.currentTarget.classList.toggle('is-on', state.future);
+        renderNativeMenu();
+      });
+
+      document.addEventListener('click', (e) => {
+        const sub = document.getElementById('effort-submenu');
+        if (!sub.hidden && !sub.contains(e.target)) {
+          closeSubmenu();
+        }
+      });
+
+      renderNativeMenu();
+    })();
+  </script>
+  <script src="./periodic-model-picker.js"></script>
+</body>
+</html>

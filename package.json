@@ -1,0 +1,25 @@
+{
+  "name": "antigravity-periodic-model-picker",
+  "version": "1.3.0",
+  "description": "Interactive 118-element Periodic Table model selector plugin for Google Antigravity 2.0 (via chuanban-antigravity-theme-patch user slot).",
+  "type": "module",
+  "license": "MIT",
+  "author": "Doma-Umaru",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/test.mjs",
+    "install:patch": "node install.mjs install",
+    "status:patch": "node install.mjs status",
+    "uninstall:patch": "node install.mjs uninstall"
+  },
+  "keywords": [
+    "antigravity",
+    "gemini",
+    "periodic-table",
+    "model-picker",
+    "chuanban-antigravity-theme-patch",
+    "ui-plugin"
+  ]
+}
