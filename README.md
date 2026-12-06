@@ -96,7 +96,7 @@ antigravity-periodic-model-picker/
 
 ## 特别鸣谢
 
-- **船板（[@Anarcadia](https://github.com/Anarcadia)）** 与 **[`chuanban-antigravity-theme-patch`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)**：提供了精美稳定的 Antigravity 主题、字体与汉化底座，以及非侵入式的 `user/custom.{js,css}` 热重载社区扩展槽位，让各类衍生 UI 插件能够优雅共存。
+- [chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)：提供了精美稳定的 Antigravity 主题、字体与汉化底座，以及非侵入式的 `user/custom.{js,css}` 热重载社区扩展槽位，让各类衍生 UI 插件能够优雅共存。
 - **Google Antigravity（反重力）**：从元素周期表选型创意、118 元素交互界面与右键思考深度子菜单实现，到实机调试与自动化测试全程协同完成本项目。
 
 ---
