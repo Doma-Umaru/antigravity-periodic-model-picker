@@ -1,5 +1,5 @@
 /* ============================================================================
- * Antigravity Periodic Model Picker (v1.3.0)
+ * Antigravity Periodic Model Picker (v1.4.0)
  * Scoped under [data-ag-pt-shell], [data-ag-pt-host], and .ag-pt-root[data-ag-plugin-ui="1"].
  * High-specificity rules override chuanban-antigravity-theme-patch [role="menu"] span rules.
  * ============================================================================ */
@@ -36,6 +36,11 @@
   --ag-pt-surface: rgba(255, 255, 255, 0.05);
   --ag-pt-surface-hover: rgba(255, 255, 255, 0.095);
   --ag-pt-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
+}
+
+/* Release clipping on intermediate native list scroll wrappers inside popoverEl */
+[data-ag-pt-list-parent="1"][data-ag-pt-mode="periodic"] {
+  overflow: visible !important;
 }
 
 /* Popper wrapper widening without touching Radix inline transform */
@@ -127,6 +132,8 @@
   --ag-pt-cell-w: clamp(28px, 4.2vw, 36px);
   --ag-pt-cell-h: clamp(35px, 4.7vw, 41px);
   --ag-pt-gap: 3px;
+  position: relative;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -709,19 +716,37 @@
   color: #4ade80 !important;
 }
 
-/* Visually hide native effort submenu without display:none so React keeps its items mounted */
-[data-ag-pt-native-sub="1"] {
+/* Visually hide & make click-through the entire native effort submenu portal (menu + shell + popper)
+   without display:none so React keeps its items mounted while never blocking our flipped menu */
+[data-ag-pt-native-sub="1"],
+[data-ag-pt-native-sub="1"] *,
+[data-ag-pt-native-sub-popper="1"],
+[data-ag-pt-native-sub-popper="1"] * {
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* Right-click Secondary Effort Menu */
+[data-ag-pt-native-sub-popper="1"] {
+  z-index: -1 !important;
+}
+
+/* Transient clickability guard while forwarding click to hidden native elements (must stay after native-sub rules) */
+[data-ag-pt-native-sub="1"] [data-ag-pt-clicking="1"],
+[data-ag-pt-native-sub-popper="1"] [data-ag-pt-clicking="1"],
+[data-ag-pt-clicking="1"] {
+  pointer-events: auto !important;
+}
+
+/* Right-click Secondary Effort Menu (mounted inside rootEl to stay inside Radix DismissableLayer) */
 .ag-pt-effort-menu[data-ag-plugin-ui="1"] {
-  position: fixed;
+  position: absolute;
   z-index: 2147483000;
+  pointer-events: auto !important;
   min-width: 184px;
   max-width: 240px;
-  padding: 6px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 5px;
   border-radius: 10px;
   border: 1px solid var(--ag-pt-solid-border);
   background: var(--ag-pt-solid-bg) !important;
@@ -738,8 +763,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 7px 6px;
-  margin-bottom: 4px;
+  padding: 3px 7px 5px;
+  margin-bottom: 3px;
   border-bottom: 1px solid var(--ag-pt-solid-border);
 }
 
@@ -775,18 +800,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500 !important;
   text-align: left;
-  cursor: pointer;
+  cursor: pointer !important;
+  pointer-events: auto !important;
   transition: background-color 100ms ease;
 }
 
 .ag-pt-effort-menu[data-ag-plugin-ui="1"] .ag-pt-effort-item:hover,
 .ag-pt-effort-menu[data-ag-plugin-ui="1"] .ag-pt-effort-item:focus-visible {
-  background: var(--ag-pt-surface-hover);
+  background: var(--ag-pt-surface-hover) !important;
   outline: none;
 }
 

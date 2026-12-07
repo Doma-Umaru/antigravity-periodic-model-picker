@@ -1,6 +1,6 @@
 {
   "name": "antigravity-periodic-model-picker",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Interactive 118-element Periodic Table model selector plugin for Google Antigravity 2.0 (via chuanban-antigravity-theme-patch user slot).",
   "type": "module",
   "license": "MIT",

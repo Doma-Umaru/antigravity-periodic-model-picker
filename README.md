@@ -1,6 +1,6 @@
 # Antigravity Periodic Model Picker（模型元素周期表插件）
 
-[![Version](https://img.shields.io/badge/version-1.3.0-3D6470.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.4.0-3D6470.svg)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-4ade80.svg)](#)
 
@@ -13,9 +13,9 @@
 - **完整 118 号标准元素周期表**：
   - 当前账户已开放的元素系列模型（如 `Gemini 4 Hydrogen (H)`、`Gemini 4 Carbon (C)`、`Gemini 4 Neon (Ne)`，以及未来的 `Argon` / `Titanium` / `Gold` 等）会自动在对应原子序数格内按化学族系高亮发光，其余未解锁元素以低干扰实色轮廓呈现。
   - **1–3 周期中庭检视卡（第 3–12 列空腔）**：悬停或聚焦任意元素（含未解锁元素）或停靠区模型，实时展示原子序数、元素符号、中英文名、化学类别、相对原子质量、思考深度及操作提示。
-- **左键直选 · 右键调整思考深度（v1.3.0）**：
+- **左键直选 · 右键调整思考深度（v1.4.0 丝滑升级）**：
   - **左键单击**已解锁元素或底部停靠栏模型，直接切换为该模型。
-  - **右键单击**任意模型，在鼠标旁弹出实色二级菜单，实时采集并代理触发该模型原生支持的全部思考深度档位（如 `最低 / 低 / 中 / 高 / 超高`），弹出期间自动锁定检视卡防止滑过其他元素误切。
+  - **右键单击**任意模型，在弹窗内智能避让边缘弹出实色二级菜单（靠近右边缘自动左翻、靠近底边缘自动上翻，不裁切、不遮挡），实时采集并代理触发该模型原生支持的全部思考深度档位（如 `最低 / 低 / 中 / 高 / 超高`），弹出期间自动锁定检视卡防止滑过其他元素误切。
 - **编排器与非元素模型停靠区**：
   - `Orchestrator / 编排器`、`Claude Opus`、`Claude Sonnet`、`GPT` 等非元素系列自动收纳于周期表下方停靠区（编排器附带关联元素角标如 `Ne`），既不挤占元素格子，也保证零遗漏。
 - **双维度瞬切与无损还原**：
@@ -56,7 +56,7 @@ node install.mjs uninstall
 
 ### 方式二：直接下载 Release 压缩包
 
-1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.3.0.zip`）。
+1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.4.0.zip`）。
 2. 解压到本地任意目录后，在该目录打开终端并执行：
 
 ```bash

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Idempotent installer CLI for Antigravity Periodic Model Picker (v1.0.0)
+ * Idempotent installer CLI for Antigravity Periodic Model Picker (v1.4.0)
  * Targets chuanban-antigravity-theme-patch `user/custom.js` and `user/custom.css`.
  */
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PLUGIN_VERSION = '1.3.0';
+const PLUGIN_VERSION = '1.4.0';
 const START_MARKER = '/* __AG_PLUGIN_PERIODIC_MODEL_PICKER_START__ */';
 const END_MARKER = '/* __AG_PLUGIN_PERIODIC_MODEL_PICKER_END__ */';
 

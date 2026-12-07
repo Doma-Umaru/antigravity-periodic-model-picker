@@ -271,25 +271,71 @@ function createDomMock() {
     getBoundingClientRect() {
       return this._rect;
     }
-    addEventListener(type, fn) {
+    addEventListener(type, fn, options) {
       if (!this.listeners.has(type)) this.listeners.set(type, []);
-      this.listeners.get(type).push(fn);
+      const capture = options === true || Boolean(options && options.capture);
+      this.listeners.get(type).push({ fn, capture });
     }
-    removeEventListener(type, fn) {
+    removeEventListener(type, fn, options) {
       const list = this.listeners.get(type);
       if (!list) return;
-      const idx = list.indexOf(fn);
+      const capture = options === true || Boolean(options && options.capture);
+      const idx = list.findIndex((entry) => entry.fn === fn && entry.capture === capture);
       if (idx !== -1) list.splice(idx, 1);
     }
     dispatchEvent(ev) {
-      const list = this.listeners.get(ev.type) || [];
-      for (const fn of list) {
-        fn.call(this, ev);
+      let stopped = false;
+      const eventObj = ev || {};
+      if (!eventObj.target) eventObj.target = this;
+      const origStop = typeof eventObj.stopPropagation === 'function' ? eventObj.stopPropagation.bind(eventObj) : null;
+      eventObj.stopPropagation = () => {
+        stopped = true;
+        if (origStop) origStop();
+      };
+      if (typeof eventObj.preventDefault !== 'function') {
+        eventObj.preventDefault = () => {};
+      }
+      const bubbles = eventObj.bubbles !== false;
+
+      // Collect ancestor chain from documentElement down to this
+      const chain = [];
+      let cur = this;
+      while (cur) {
+        chain.push(cur);
+        cur = cur.parentElement;
+      }
+
+      // Capture phase (top -> parent)
+      for (let i = chain.length - 1; i >= 1 && !stopped; i--) {
+        const node = chain[i];
+        const list = (node.listeners.get(eventObj.type) || []).slice();
+        for (const entry of list) {
+          if (entry.capture) entry.fn.call(node, eventObj);
+        }
+      }
+
+      // Target phase
+      if (!stopped) {
+        const list = (this.listeners.get(eventObj.type) || []).slice();
+        for (const entry of list) {
+          entry.fn.call(this, eventObj);
+        }
+      }
+
+      // Bubble phase (parent -> top)
+      if (bubbles && !stopped) {
+        for (let i = 1; i < chain.length && !stopped; i++) {
+          const node = chain[i];
+          const list = (node.listeners.get(eventObj.type) || []).slice();
+          for (const entry of list) {
+            if (!entry.capture) entry.fn.call(node, eventObj);
+          }
+        }
       }
       return true;
     }
     click() {
-      this.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+      this.dispatchEvent({ type: 'click', bubbles: true, preventDefault() {}, stopPropagation() {} });
     }
   }
 
@@ -836,6 +882,9 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   let directClicks = 0;
   let hoverOpens = 0;
   let pickedEffort = null;
+  let subPortalRoot = null;
+  let subPopper = null;
+  let subShell = null;
   let nativeSubEl = null;
 
   const neonRow = doc.createElement('button');
@@ -847,7 +896,16 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   });
   neonRow.addEventListener('pointerenter', () => {
     hoverOpens++;
-    if (nativeSubEl && nativeSubEl.parentNode) return;
+    if (nativeSubEl && nativeSubEl.isConnected) return;
+    subPortalRoot = doc.createElement('div');
+    subPortalRoot.setAttribute('data-sub-portal-root', '');
+    subPortalRoot._rect = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    subPopper = doc.createElement('div');
+    subPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    subPopper._rect = { left: 820, top: 510, width: 140, height: 160, right: 960, bottom: 670 };
+    subShell = doc.createElement('div');
+    subShell.setAttribute('class', 'native-sub-shell');
+    subShell._rect = { left: 820, top: 510, width: 140, height: 160, right: 960, bottom: 670 };
     nativeSubEl = doc.createElement('div');
     nativeSubEl.setAttribute('role', 'menu');
     ['最低', '低', '中', '高', '超高'].forEach((lvl) => {
@@ -860,7 +918,10 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
       });
       nativeSubEl.appendChild(opt);
     });
-    doc.body.appendChild(nativeSubEl);
+    subShell.appendChild(nativeSubEl);
+    subPopper.appendChild(subShell);
+    subPortalRoot.appendChild(subPopper);
+    doc.body.appendChild(subPortalRoot);
   });
 
   const carbonRow = doc.createElement('button');
@@ -868,11 +929,18 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   carbonRow.setAttribute('aria-haspopup', 'menu');
   carbonRow.textContent = 'Gemini 4 Carbon Medium 新';
 
-  menu.appendChild(neonRow);
-  menu.appendChild(carbonRow);
+  const listWrapper = doc.createElement('div');
+  listWrapper.setAttribute('class', 'native-scroll-list');
+  listWrapper.appendChild(neonRow);
+  listWrapper.appendChild(carbonRow);
+  menu.appendChild(listWrapper);
   doc.body.appendChild(menu);
 
   const cleanup = api.startRuntime();
+
+  // Nested list wrapper between rootEl and popoverEl must be marked to disable overflow clipping in periodic mode
+  assert.equal(listWrapper.getAttribute('data-ag-pt-list-parent'), '1');
+  assert.equal(listWrapper.getAttribute('data-ag-pt-mode'), 'periodic');
 
   // Tile shows compact effort label '中' instead of 'Medium'
   const neTile = menu.querySelector('[data-ag-pt-z="10"]');
@@ -908,26 +976,160 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   assert.equal(hoverOpens >= 1, true, 'Right-click must trigger native hover submenu');
 
   const effortMenu = doc.querySelector('.ag-pt-effort-menu');
-  assert.ok(effortMenu, 'Secondary effort menu must mount on document.body');
+  assert.ok(effortMenu, 'Secondary effort menu must mount inside rootEl/popover');
+  assert.equal(menu.contains(effortMenu), true, 'Effort menu MUST be inside popoverEl to satisfy Radix DismissableLayer');
+  assert.equal(effortMenu.parentElement.classList.contains('ag-pt-root'), true);
   assert.equal(effortMenu.getAttribute('data-ag-plugin-ui'), '1');
   assert.equal(nativeSubEl.getAttribute('data-ag-pt-native-sub'), '1', 'Native submenu should be visually hidden');
+  assert.equal(subShell.getAttribute('data-ag-pt-native-sub'), '1', 'Native submenu shell wrapper must be click-through');
+  assert.equal(
+    subPopper.getAttribute('data-ag-pt-native-sub-popper'),
+    '1',
+    'Native submenu popper wrapper must be click-through and pushed behind'
+  );
+  assert.equal(subPortalRoot.hasAttribute('data-ag-pt-native-sub'), false, '0x0 portal root must never be marked');
+  assert.equal(subPortalRoot.hasAttribute('data-ag-pt-native-sub-popper'), false, '0x0 portal root must never be marked');
 
   const effortButtons = effortMenu.querySelectorAll('.ag-pt-effort-item');
   assert.equal(effortButtons.length, 5, 'Should render all 5 harvested effort options');
   assert.equal(effortButtons[2].classList.contains('is-active'), true, 'Current effort (中) should be marked active');
 
+  // Verify hover/pointermove inside effortMenu or root while effortMenuOpen does NOT bubble to menu
+  let leakedMoveToMenu = 0;
+  menu.addEventListener('pointermove', () => {
+    leakedMoveToMenu++;
+  });
+  effortMenu.dispatchEvent({ type: 'pointermove', bubbles: true });
+  effortButtons[2].dispatchEvent({ type: 'pointermove', bubbles: true });
+  cTile.dispatchEvent({ type: 'pointermove', bubbles: true });
+  assert.equal(leakedMoveToMenu, 0, 'pointermove while effortMenuOpen must NOT bubble to Radix menu');
+
   // While effort menu is open, hovering Carbon must NOT overwrite Inspector Card
   cTile.dispatchEvent({ type: 'mouseenter' });
   assert.equal(menu.querySelector('.ag-pt-insp-model').textContent, 'Gemini 4 Neon');
 
-  // Clicking 超高 forwards click to native 超高 button and closes effort menu
-  effortButtons[4].click();
-  assert.equal(pickedEffort, '超高');
+  // Simulate Radix DismissableLayer outside-click check in capture phase on documentElement:
+  // Any click outside both menu and its nativeSubEl branch unmounts them!
+  let dismissedByRadix = false;
+  const dismissLayerCheck = (ev) => {
+    if (!menu.contains(ev.target) && !nativeSubEl.contains(ev.target)) {
+      dismissedByRadix = true;
+      if (nativeSubEl.parentNode) nativeSubEl.parentNode.removeChild(nativeSubEl);
+      if (menu.parentNode) menu.parentNode.removeChild(menu);
+    }
+  };
+  doc.documentElement.addEventListener('pointerdown', dismissLayerCheck, true);
+  doc.documentElement.addEventListener('mousedown', dismissLayerCheck, true);
+
+  // Also test Radix-style native option where pointerup itself triggers click() -> must fire EXACTLY ONCE!
+  let radixPickedCount = 0;
+  const nativeMediumOpt = nativeSubEl.querySelectorAll('[role="menuitemradio"]')[2];
+  nativeMediumOpt.addEventListener('pointerup', () => {
+    nativeMediumOpt.click();
+  });
+  nativeMediumOpt.addEventListener('click', () => {
+    radixPickedCount++;
+  });
+
+  // Simulate realistic pointer sequence on 中 inside .ag-pt-effort-menu; mousedown must preventDefault() to avoid stealing focus
+  let mousedownPrevented = false;
+  effortButtons[2].dispatchEvent({ type: 'pointerdown', bubbles: true });
+  effortButtons[2].dispatchEvent({
+    type: 'mousedown',
+    bubbles: true,
+    preventDefault() {
+      mousedownPrevented = true;
+    }
+  });
+  effortButtons[2].dispatchEvent({ type: 'pointerup', bubbles: true });
+  effortButtons[2].click();
+
+  doc.documentElement.removeEventListener('pointerdown', dismissLayerCheck, true);
+  doc.documentElement.removeEventListener('mousedown', dismissLayerCheck, true);
+
+  assert.equal(mousedownPrevented, true, 'Effort item mousedown must preventDefault() so Radix submenu does not blur/unmount');
+  assert.equal(dismissedByRadix, false, 'Clicking inside .ag-pt-effort-menu must NOT trigger Radix outside-click dismissal');
+  assert.equal(pickedEffort, '中');
+  assert.equal(radixPickedCount, 1, 'Radix option click must fire EXACTLY ONCE even when pointerup triggers click()');
   assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
   assert.equal(nativeSubEl.hasAttribute('data-ag-pt-native-sub'), false);
+  assert.equal(subShell.hasAttribute('data-ag-pt-native-sub'), false);
+  assert.equal(subPopper.hasAttribute('data-ag-pt-native-sub-popper'), false);
 
-  // Re-open effort menu and verify cleanup() removes it cleanly
+  // Test auto-reopen fallback when nativeSubEl unmounts before click fires on effort button
   neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const effortButtonsReopen = doc.querySelector('.ag-pt-effort-menu').querySelectorAll('.ag-pt-effort-item');
+  if (subPortalRoot.parentNode) subPortalRoot.parentNode.removeChild(subPortalRoot);
+  effortButtonsReopen[3].click();
+  assert.equal(pickedEffort, '高', 'Auto-reopen fallback must still pick 高 when nativeSubEl unmounted mid-click');
+  assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
+
+  // Also verify clicking 超高 (plain onClick button without pointerup->click) still fires once
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const effortButtons2 = doc.querySelector('.ag-pt-effort-menu').querySelectorAll('.ag-pt-effort-item');
+  effortButtons2[4].click();
+  assert.equal(pickedEffort, '超高');
+  assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
+
+  // Edge-flip test 1 (compact 1-18 near far-right edge, matching Ne at col 18):
+  // rootEl = 688x235 at (340, 450); right-clicking at (995, 555) must flip LEFT and stay inside rootEl vertically
+  const rootEl = menu.querySelector('.ag-pt-root');
+  rootEl._rect = { left: 340, top: 450, width: 688, height: 235, right: 1028, bottom: 685 };
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 995,
+    clientY: 555,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const compactEdgeMenu = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(compactEdgeMenu);
+  const compactLeft = parseInt(compactEdgeMenu.style.getPropertyValue('left'), 10);
+  const compactTop = parseInt(compactEdgeMenu.style.getPropertyValue('top'), 10);
+  assert.ok(compactLeft < 995 - 340, `Expected menu to flip left of cursor, got left=${compactLeft}`);
+  assert.ok(compactLeft >= 6 && compactLeft + 196 <= 688 - 6, `Expected menu horizontally inside rootEl, got left=${compactLeft}`);
+  assert.ok(compactTop >= 6 && compactTop + 176 <= 235 - 6, `Expected menu vertically inside compact rootEl, got top=${compactTop}`);
+
+  // Edge-flip test 2 (full mode bottom-right corner): must flip BOTH left and above cursor
+  rootEl._rect = { left: 340, top: 200, width: 688, height: 520, right: 1028, bottom: 720 };
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 980,
+    clientY: 690,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const fullCornerMenu = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(fullCornerMenu);
+  const cornerLeft = parseInt(fullCornerMenu.style.getPropertyValue('left'), 10);
+  const cornerTop = parseInt(fullCornerMenu.style.getPropertyValue('top'), 10);
+  assert.ok(cornerLeft >= 6 && cornerLeft + 196 <= 688 - 6, `Expected corner menu flipped left inside rootEl, got left=${cornerLeft}`);
+  assert.ok(cornerTop >= 6 && cornerTop + 176 <= 690 - 200, `Expected corner menu flipped above cursor, got top=${cornerTop}`);
+
+  // Switching to list mode restores listWrapper's mode attribute
+  menu.querySelector('[data-ag-pt-action="view-list"]').click();
+  assert.equal(listWrapper.getAttribute('data-ag-pt-mode'), 'list');
+  menu.querySelector('[data-ag-pt-action="view-periodic"]').click();
+  assert.equal(listWrapper.getAttribute('data-ag-pt-mode'), 'periodic');
+
+  // Re-open effort menu and verify cleanup() removes it and list-parent attributes cleanly
+  menu.querySelector('[data-ag-pt-z="10"]').dispatchEvent({
     type: 'contextmenu',
     clientX: 460,
     clientY: 220,
@@ -939,6 +1141,10 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   cleanup();
   assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
   assert.equal(nativeSubEl.hasAttribute('data-ag-pt-native-sub'), false);
+  assert.equal(subShell.hasAttribute('data-ag-pt-native-sub'), false);
+  assert.equal(subPopper.hasAttribute('data-ag-pt-native-sub-popper'), false);
+  assert.equal(listWrapper.hasAttribute('data-ag-pt-list-parent'), false);
+  assert.equal(listWrapper.hasAttribute('data-ag-pt-mode'), false);
 });
 
 test('Installer CLI: install, idempotency, status, backup preservation, and clean uninstall', () => {
@@ -993,7 +1199,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.3.0');
+    assert.equal(statusOut.version, '1.4.0');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
