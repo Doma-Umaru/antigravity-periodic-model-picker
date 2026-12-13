@@ -1,5 +1,5 @@
 /**
- * Antigravity Periodic Model Picker (v1.4.0)
+ * Antigravity Periodic Model Picker (v1.5.0)
  * Transforms Antigravity 2.0's native model selector popover into an interactive
  * 118-element Periodic Table model picker while keeping Orchestrator, Claude/GPT,
  * and native footer/submenu controls intact.
@@ -10,9 +10,9 @@
 (function initPeriodicModelPicker(ctxArg, bootArg) {
   'use strict';
 
-  var PLUGIN_VERSION = '1.4.0';
+  var PLUGIN_VERSION = '1.5.0';
   var STORAGE_VIEW_KEY = 'ag_pt_view';
-  var STORAGE_SCALE_KEY = 'ag_pt_scale';
+  var STORAGE_SCALE_KEY = 'ag_pt_scale_v2';
   var GLOBAL_CLEANUP_KEY = '__ag_periodic_picker_cleanup';
 
   var g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : {};
@@ -23,12 +23,12 @@
   // Rows 1-3, Cols 3-12 remain empty to form the Center Inspector Cavity.
   var RAW_ELEMENTS = [
     // Period 1
-    [1, 'H', 'Hydrogen', '氢', '1.008', 'nonmetal', 1, 1],
+    [1, 'H', 'Hydrogen', '氢', '1.0080', 'nonmetal', 1, 1],
     [2, 'He', 'Helium', '氦', '4.0026', 'noble-gas', 1, 18],
     // Period 2
-    [3, 'Li', 'Lithium', '锂', '6.94', 'alkali-metal', 2, 1],
+    [3, 'Li', 'Lithium', '锂', '6.9410', 'alkali-metal', 2, 1],
     [4, 'Be', 'Beryllium', '铍', '9.0122', 'alkaline-earth', 2, 2],
-    [5, 'B', 'Boron', '硼', '10.81', 'metalloid', 2, 13],
+    [5, 'B', 'Boron', '硼', '10.811', 'metalloid', 2, 13],
     [6, 'C', 'Carbon', '碳', '12.011', 'nonmetal', 2, 14],
     [7, 'N', 'Nitrogen', '氮', '14.007', 'nonmetal', 2, 15],
     [8, 'O', 'Oxygen', '氧', '15.999', 'nonmetal', 2, 16],
@@ -40,8 +40,8 @@
     [13, 'Al', 'Aluminum', '铝', '26.982', 'post-transition', 3, 13],
     [14, 'Si', 'Silicon', '硅', '28.085', 'metalloid', 3, 14],
     [15, 'P', 'Phosphorus', '磷', '30.974', 'nonmetal', 3, 15],
-    [16, 'S', 'Sulfur', '硫', '32.06', 'nonmetal', 3, 16],
-    [17, 'Cl', 'Chlorine', '氯', '35.45', 'halogen', 3, 17],
+    [16, 'S', 'Sulfur', '硫', '32.065', 'nonmetal', 3, 16],
+    [17, 'Cl', 'Chlorine', '氯', '35.453', 'halogen', 3, 17],
     [18, 'Ar', 'Argon', '氩', '39.948', 'noble-gas', 3, 18],
     // Period 4
     [19, 'K', 'Potassium', '钾', '39.098', 'alkali-metal', 4, 1],
@@ -175,6 +175,78 @@
     ENGLISH_NAME_LIST.push(elItem.en.toLowerCase());
   }
 
+  function formatAtomicMass(mass) {
+    var s = String(mass === null || mass === undefined ? '' : mass).trim();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return '[' + s + ']';
+    var num = Number(s);
+    if (isFinite(num) && num > 0) {
+      return num.toPrecision(5);
+    }
+    return s;
+  }
+
+  var AUFBAU_SUBSHELLS = [
+    [1, 2],
+    [2, 2],
+    [2, 6],
+    [3, 2],
+    [3, 6],
+    [4, 2],
+    [3, 10],
+    [4, 6],
+    [5, 2],
+    [4, 10],
+    [5, 6],
+    [6, 2],
+    [4, 14],
+    [5, 10],
+    [6, 6],
+    [7, 2],
+    [5, 14],
+    [6, 10],
+    [7, 6]
+  ];
+
+  var SHELL_EXCEPTIONS = {
+    24: [2, 8, 13, 1],
+    29: [2, 8, 18, 1],
+    41: [2, 8, 18, 12, 1],
+    42: [2, 8, 18, 13, 1],
+    44: [2, 8, 18, 15, 1],
+    45: [2, 8, 18, 16, 1],
+    46: [2, 8, 18, 18],
+    47: [2, 8, 18, 18, 1],
+    57: [2, 8, 18, 18, 9, 2],
+    58: [2, 8, 18, 19, 9, 2],
+    64: [2, 8, 18, 25, 9, 2],
+    78: [2, 8, 18, 32, 17, 1],
+    79: [2, 8, 18, 32, 18, 1],
+    89: [2, 8, 18, 32, 18, 9, 2],
+    90: [2, 8, 18, 32, 18, 10, 2],
+    91: [2, 8, 18, 32, 20, 9, 2],
+    92: [2, 8, 18, 32, 21, 9, 2],
+    93: [2, 8, 18, 32, 22, 9, 2],
+    96: [2, 8, 18, 32, 25, 9, 2],
+    103: [2, 8, 18, 32, 32, 8, 3]
+  };
+
+  function getElectronShells(z) {
+    var num = parseInt(z, 10);
+    if (!num || num < 1) return [];
+    if (SHELL_EXCEPTIONS[num]) return SHELL_EXCEPTIONS[num].slice();
+    var rem = num;
+    var shells = [];
+    for (var s = 0; s < AUFBAU_SUBSHELLS.length && rem > 0; s++) {
+      var n = AUFBAU_SUBSHELLS[s][0];
+      var cap = AUFBAU_SUBSHELLS[s][1];
+      var add = rem > cap ? cap : rem;
+      shells[n - 1] = (shells[n - 1] || 0) + add;
+      rem -= add;
+    }
+    return shells;
+  }
+
   // Common British/American chemical spelling variants
   var SPELLING_ALIASES = {
     aluminum: 13,
@@ -231,7 +303,7 @@
       badgeLocked: '未解锁',
       badgeOrchestrator: '编排器',
       elementSub: function (el, catLabel) {
-        return '第 ' + el.z + ' 号元素 · ' + el.zh + ' (' + el.en + ') · ' + catLabel + ' · ' + el.mass;
+        return '第 ' + el.z + ' 号元素 · ' + el.zh + ' (' + el.en + ') · ' + catLabel + ' · ' + formatAtomicMass(el.mass);
       },
       hintSubmenu: '左键切换模型 · 右键选择思考深度',
       hintActiveSubmenu: '当前使用 · 右键调整思考深度',
@@ -263,7 +335,7 @@
       badgeLocked: 'Locked',
       badgeOrchestrator: 'Orchestrator',
       elementSub: function (el, catLabel) {
-        return 'Element #' + el.z + ' · ' + el.en + ' · ' + catLabel + ' · ' + el.mass;
+        return 'Element #' + el.z + ' · ' + el.en + ' · ' + catLabel + ' · ' + formatAtomicMass(el.mass);
       },
       hintSubmenu: 'Left-click to select · Right-click for effort',
       hintActiveSubmenu: 'Active · Right-click to change effort',
@@ -294,6 +366,75 @@
     if (key === 'extra high' || key === 'xhigh' || key === 'extra' || key === '超高') return zh ? '超高' : 'XH';
     if (key === 'max' || key === '最高') return zh ? '最高' : 'Max';
     return effort;
+  }
+
+  function getEffortLevel(label) {
+    var key = normalizeText(label).toLowerCase().replace(/\s+/g, ' ');
+    if (!key) return 0;
+    if (/^(?:最低|Minimal|低|Low)(?:\b|\s|$)/i.test(key)) return 1;
+    if (/^(?:中|Medium)(?:\b|\s|$)/i.test(key)) return 2;
+    if (/^(?:高|High)(?:\b|\s|$)/i.test(key)) return 3;
+    if (/^(?:超高|最高|Extra\s+High|XHigh|Max)(?:\b|\s|$)/i.test(key)) return 4;
+    return 0;
+  }
+
+  function formatEffortSubscript(effort) {
+    var key = normalizeText(effort)
+      .replace(/[_-]+/g, ' ')
+      .toLowerCase()
+      .replace(/^(?:thinking\s+level|reasoning\s+effort|model\s+effort|effort|level|mode)\s+/i, '')
+      .replace(/\s+(?:thinking|reasoning|effort|level|mode|思考|推理|强度|深度)$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!key) return '';
+    if (key === 'minimal' || key === 'min' || key === '最低') return 'm';
+    if (key === 'low' || key === 'lo' || key === '低') return 'L';
+    if (key === 'medium' || key === 'med' || key === '中' || key === '中等') return 'M';
+    if (key === 'high' || key === 'hi' || key === '高') return 'H';
+    if (
+      key === 'extra high' ||
+      key === 'xhigh' ||
+      key === 'x high' ||
+      key === 'xh' ||
+      key === 'extra' ||
+      key === '超高' ||
+      key === 'max' ||
+      key === '最高' ||
+      key === '极高'
+    ) {
+      return 'X';
+    }
+    return '';
+  }
+
+  function extractEffortFromFragment(str) {
+    var norm = normalizeText(str).replace(/[.。，,;；]+$/, '').trim();
+    if (!norm) return '';
+
+    var mParen = norm.match(
+      /[(\uff08]\s*(Extra\s+High|Minimal|Low|Medium|High|Extra|XHigh|Max|最低|低|中等|中|高|超高|最高)(?:\s*(?:thinking|effort|reasoning|思考|推理))?\s*[)\uff09]/i
+    );
+    if (mParen && mParen[1]) return normalizeText(mParen[1]);
+
+    var mSep = norm.match(
+      /[·\-–—:]\s*(Extra\s+High|Minimal|Low|Medium|High|Extra|XHigh|Max|最低|低|中等|中|高|超高|最高)(?:\s*(?:thinking|effort|reasoning|思考|推理))?(?=\s|$|[.。，,;；)\uff09])/i
+    );
+    if (mSep && mSep[1]) return normalizeText(mSep[1]);
+
+    var mProto = norm.match(
+      /(?:^|[\W_])(?:THINKING_LEVEL|REASONING_EFFORT|EFFORT_LEVEL|EFFORT)[_-](MINIMAL|LOW|MEDIUM|HIGH|EXTRA[_-]?HIGH|XHIGH|MAX)(?=$|[\W_])/i
+    );
+    if (mProto && mProto[1]) return normalizeText(mProto[1]);
+
+    var mEn = norm.match(/\b(Extra\s+High|Minimal|Low|Medium|High|XHigh|Max)(?:\s+(?:thinking|effort|reasoning))?\b/i);
+    if (mEn && mEn[1]) return normalizeText(mEn[1]);
+
+    var mZh = norm.match(
+      /(?:^|[\s·\-–—:(\uff08])(最低|低|中等|中|高|超高|最高)(?:思考|推理)?(?=$|[\s)\uff09。.,，;；])/
+    );
+    if (mZh && mZh[1]) return normalizeText(mZh[1]);
+
+    return '';
   }
 
   var NON_MODEL_ROW_REGEX =
@@ -626,7 +767,10 @@
     var hasCircle = /<circle\b/i.test(html);
     if (
       cls.indexOf('info') !== -1 ||
+      cls.indexOf('help') !== -1 ||
       aria.indexOf('info') !== -1 ||
+      aria.indexOf('help') !== -1 ||
+      aria.indexOf('detail') !== -1 ||
       testId.indexOf('info') !== -1 ||
       cls.indexOf('circle-alert') !== -1 ||
       (svg.closest && svg.closest('[data-testid*="info"], [aria-label*="info" i]')) ||
@@ -689,9 +833,373 @@
     return isLeading;
   }
 
-  function inspectNativeRow(rowEl, parsed, triggerTextNorm) {
+  function isSingleRowWrapper(wrapperEl, rowEl, popoverEl) {
+    if (!wrapperEl || wrapperEl.nodeType !== 1) return false;
+    if (wrapperEl === rowEl || wrapperEl === popoverEl) return false;
+    if (doc && (wrapperEl === doc.body || wrapperEl === doc.documentElement)) return false;
+    if (!wrapperEl.contains || !wrapperEl.contains(rowEl)) return false;
+    return getDirectCandidateRows(wrapperEl).length <= 1;
+  }
+
+  function findInfoTriggerWithinRow(rowEl, svgEl) {
+    var cur = svgEl;
+    while (cur && cur !== rowEl) {
+      if (cur.nodeType === 1) {
+        var tag = String(cur.tagName || '').toLowerCase();
+        var role = cur.getAttribute ? cur.getAttribute('role') : '';
+        var dataSlot = cur.getAttribute ? cur.getAttribute('data-slot') : '';
+        if (
+          tag === 'button' ||
+          tag === 'span' ||
+          role === 'button' ||
+          dataSlot === 'tooltip-trigger' ||
+          (cur.hasAttribute &&
+            (cur.hasAttribute('data-state') ||
+              cur.hasAttribute('aria-describedby') ||
+              cur.hasAttribute('title') ||
+              cur.hasAttribute('data-tooltip')))
+        ) {
+          return cur;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return svgEl && svgEl.parentElement && svgEl.parentElement !== rowEl ? svgEl.parentElement : svgEl || null;
+  }
+
+  function isRecognizableModelFragment(str) {
+    if (!str) return false;
+    return Boolean(
+      matchElementFromName(str) || KNOWN_FAMILY_REGEX.test(str) || /\b(?:Opus|Sonnet|Haiku)\b/i.test(str)
+    );
+  }
+
+  function flattenReactText(node, depth) {
+    if (node === null || node === undefined || typeof node === 'boolean') return '';
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (depth > 4) return '';
+    if (Array.isArray(node)) {
+      var arrParts = [];
+      var arrLimit = Math.min(node.length, 20);
+      for (var i = 0; i < arrLimit; i++) {
+        var part = flattenReactText(node[i], depth + 1);
+        if (part) arrParts.push(part);
+      }
+      return normalizeText(arrParts.join(' '));
+    }
+    if (typeof node === 'object' && node.$$typeof && node.props && node.props.children !== undefined) {
+      return flattenReactText(node.props.children, depth + 1);
+    }
+    return '';
+  }
+
+  function primaryMatchesEntry(primaryRaw, parsed) {
+    if (!primaryRaw || !parsed) return true;
+    if (parsed.element) {
+      var pEl = matchElementFromName(primaryRaw);
+      if (pEl && pEl.sym !== parsed.element.sym) return false;
+    }
+    var cleanMatch = String(parsed.cleanName || '').match(/\b(Opus|Sonnet|Haiku)\b/i);
+    var rawMatch = String(primaryRaw).match(/\b(Opus|Sonnet|Haiku)\b/i);
+    if (cleanMatch && rawMatch && cleanMatch[1].toLowerCase() !== rawMatch[1].toLowerCase()) {
+      return false;
+    }
+    return true;
+  }
+
+  var STRUCTURED_EFFORT_KEY_RE =
+    /^(?:effort|effortLevel|thinkingLevel|thinkingMode|thinkingEffort|reasoningEffort|modelEffort)$/i;
+  var STRUCTURED_SECONDARY_EFFORT_KEY_RE =
+    /^(?:offload|secondary|sub|exec(?:ut(?:ion|or))?|worker|fast|delegate|helper|fallback|routine|light|small|cheap)(?:Model)?(?:Effort|Thinking(?:Level|Mode)?|Reasoning(?:Effort)?|Level)$/i;
+
+  function extractEffortFromObject(obj, depth) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.nodeType || depth > 2) return '';
+    var keys;
+    try {
+      keys = Object.keys(obj);
+    } catch (e) {
+      return '';
+    }
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (!STRUCTURED_EFFORT_KEY_RE.test(k)) continue;
+      var v = obj[k];
+      if (typeof v === 'string' && formatEffortSubscript(v)) {
+        return normalizeText(v);
+      }
+    }
+    var nestedFields = ['modelOrAlias', 'config', 'spec', 'target'];
+    for (var ni = 0; ni < nestedFields.length; ni++) {
+      var nv = obj[nestedFields[ni]];
+      if (nv && typeof nv === 'object') {
+        var subEff = extractEffortFromObject(nv, depth + 1);
+        if (subEff) return subEff;
+      }
+    }
+    return '';
+  }
+
+  function extractModelStringFromObject(obj, depth) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.nodeType || depth > 2) return '';
+    var fields = ['displayName', 'label', 'name', 'modelName', 'model', 'id', 'alias'];
+    for (var fi = 0; fi < fields.length; fi++) {
+      var fv = obj[fields[fi]];
+      if (typeof fv === 'string') {
+        var cand = normalizeText(fv.replace(/[_-]+/g, ' ').replace(/^MODEL\s+/i, ''));
+        if (isRecognizableModelFragment(cand)) {
+          return cand;
+        }
+      }
+    }
+    var nestedFields = ['modelOrAlias', 'config', 'spec', 'target'];
+    for (var ni = 0; ni < nestedFields.length; ni++) {
+      var nv = obj[nestedFields[ni]];
+      if (nv && typeof nv === 'object') {
+        var subModel = extractModelStringFromObject(nv, depth + 1);
+        if (subModel) return subModel;
+      }
+    }
+    return '';
+  }
+
+  function normalizeStructuredModelRef(val) {
+    if (!val) return null;
+    if (typeof val === 'string') {
+      var rawProtoEffort = extractEffortFromFragment(val);
+      var s = normalizeText(val.replace(/[_-]+/g, ' ').replace(/^MODEL\s+/i, ''));
+      if (!isRecognizableModelFragment(s)) return null;
+      return { raw: s, effort: rawProtoEffort || extractEffortFromFragment(s) };
+    }
+    if (typeof val === 'object' && !Array.isArray(val) && !val.nodeType) {
+      var base = extractModelStringFromObject(val, 0);
+      if (!base) return null;
+      var eff = extractEffortFromObject(val, 0) || extractEffortFromFragment(base);
+      return { raw: base, effort: eff };
+    }
+    return null;
+  }
+
+  function extractOffloadFromReactFiber(rowEl, infoTriggerEl, parentWrapperEl, parsed, popoverEl) {
+    try {
+      var winObj = typeof window !== 'undefined' ? window : null;
+      var useSet = typeof Set !== 'undefined';
+      var visited = useSet ? new Set() : [];
+      var budget = { count: 0, max: 260 };
+      var textHit = null;
+      var structuredSecondaryHit = null;
+      var secondaryEffortHit = '';
+      var SKIP_KEY_RE =
+        /^(?:_owner|_store|stateNode|alternate|return|child|sibling|ref|style|className|svg|d|viewBox)$|^on[A-Z]/;
+      var SECONDARY_KEY_RE =
+        /^(?:offload|secondary|sub|exec(?:ut(?:ion|or))?|worker|fast|delegate|helper|fallback|routine|light|small|cheap)(?:Model|ModelName|ModelId|Label|Alias|Target|Config)?$/i;
+
+      function isComplete() {
+        return Boolean(
+          textHit &&
+            (extractEffortFromFragment(textHit.pair.secondaryRaw) ||
+              secondaryEffortHit ||
+              (structuredSecondaryHit && structuredSecondaryHit.effort))
+        );
+      }
+
+      function markVisited(obj) {
+        if (useSet) {
+          if (visited.has(obj)) return false;
+          visited.add(obj);
+          return true;
+        }
+        if (visited.indexOf(obj) !== -1) return false;
+        visited.push(obj);
+        return true;
+      }
+
+      function scanValue(val, depth) {
+        if (isComplete() || budget.count >= budget.max || depth > 7) return;
+        if (val === null || val === undefined) return;
+        var t = typeof val;
+        if (t === 'function' || t === 'symbol' || t === 'boolean' || t === 'number') return;
+        if (t === 'string') {
+          budget.count++;
+          if (!textHit && val.length >= 6 && val.length <= 420) {
+            var sPair = extractOffloadModelsFromText(val);
+            if (sPair && primaryMatchesEntry(sPair.primaryRaw, parsed)) {
+              textHit = { pair: sPair, fullText: normalizeText(val) };
+            }
+          }
+          return;
+        }
+        if (t !== 'object') return;
+        if (val.nodeType || val === doc || (winObj && val === winObj)) return;
+        if (!markVisited(val)) return;
+        budget.count++;
+
+        if (!textHit && (Array.isArray(val) || val.$$typeof)) {
+          var flat = flattenReactText(val, 0);
+          if (flat && flat.length >= 6 && flat.length <= 420) {
+            var fPair = extractOffloadModelsFromText(flat);
+            if (fPair && primaryMatchesEntry(fPair.primaryRaw, parsed)) {
+              textHit = { pair: fPair, fullText: flat };
+              if (isComplete()) return;
+            }
+          }
+        }
+
+        if (Array.isArray(val)) {
+          var arrLim = Math.min(val.length, 24);
+          for (var ai = 0; ai < arrLim && !isComplete() && budget.count < budget.max; ai++) {
+            scanValue(val[ai], depth + 1);
+          }
+          return;
+        }
+
+        var keys;
+        try {
+          keys = Object.keys(val);
+        } catch (ek) {
+          return;
+        }
+        for (var ki = 0; ki < keys.length && !isComplete() && budget.count < budget.max; ki++) {
+          var k = keys[ki];
+          if (SKIP_KEY_RE.test(k)) continue;
+          var childVal;
+          try {
+            childVal = val[k];
+          } catch (ev) {
+            continue;
+          }
+          if (
+            !secondaryEffortHit &&
+            STRUCTURED_SECONDARY_EFFORT_KEY_RE.test(k) &&
+            typeof childVal === 'string' &&
+            formatEffortSubscript(childVal)
+          ) {
+            secondaryEffortHit = normalizeText(childVal);
+          }
+          if (SECONDARY_KEY_RE.test(k)) {
+            var refObj = normalizeStructuredModelRef(childVal);
+            if (refObj) {
+              if (!structuredSecondaryHit) structuredSecondaryHit = refObj;
+              if (refObj.effort && !secondaryEffortHit) secondaryEffortHit = refObj.effort;
+            }
+          }
+          scanValue(childVal, depth + 1);
+        }
+      }
+
+      var seeds = [];
+      function addSeed(el) {
+        if (el && el.nodeType === 1 && seeds.indexOf(el) === -1) {
+          seeds.push(el);
+        }
+      }
+      addSeed(infoTriggerEl);
+      addSeed(rowEl);
+      if (rowEl && rowEl.querySelectorAll) {
+        var rowDescs = rowEl.querySelectorAll('*');
+        var descLim = Math.min(rowDescs.length, 25);
+        for (var rd = 0; rd < descLim; rd++) {
+          addSeed(rowDescs[rd]);
+        }
+      }
+      if (parentWrapperEl && isSingleRowWrapper(parentWrapperEl, rowEl, popoverEl)) {
+        addSeed(parentWrapperEl);
+        if (parentWrapperEl.children) {
+          var pwLim = Math.min(parentWrapperEl.children.length, 10);
+          for (var pw = 0; pw < pwLim; pw++) {
+            if (parentWrapperEl.children[pw] !== rowEl) {
+              addSeed(parentWrapperEl.children[pw]);
+            }
+          }
+        }
+      }
+
+      for (var si = 0; si < seeds.length && !isComplete() && budget.count < budget.max; si++) {
+        var seed = seeds[si];
+        var ownKeys;
+        try {
+          ownKeys = typeof Object.getOwnPropertyNames === 'function' ? Object.getOwnPropertyNames(seed) : Object.keys(seed);
+        } catch (eKeys) {
+          ownKeys = Object.keys(seed);
+        }
+        for (var ok = 0; ok < ownKeys.length && !isComplete() && budget.count < budget.max; ok++) {
+          var propName = ownKeys[ok];
+          if (propName.indexOf('__reactProps$') === 0) {
+            scanValue(seed[propName], 0);
+          } else if (propName.indexOf('__reactFiber$') === 0 || propName.indexOf('__reactInternalInstance$') === 0) {
+            var fiber = seed[propName];
+            var hops = 0;
+            while (fiber && typeof fiber === 'object' && hops < 14 && !isComplete() && budget.count < budget.max) {
+              var stNode = fiber.stateNode;
+              if (
+                stNode &&
+                stNode.nodeType === 1 &&
+                stNode !== rowEl &&
+                stNode !== infoTriggerEl &&
+                stNode !== parentWrapperEl
+              ) {
+                if (
+                  stNode === popoverEl ||
+                  (doc && (stNode === doc.body || stNode === doc.documentElement)) ||
+                  !isSingleRowWrapper(stNode, rowEl, popoverEl)
+                ) {
+                  break;
+                }
+              }
+              if (fiber.memoizedProps) scanValue(fiber.memoizedProps, 0);
+              if (!isComplete() && fiber.pendingProps) scanValue(fiber.pendingProps, 0);
+
+              var sib = fiber.sibling;
+              var sibCount = 0;
+              while (sib && typeof sib === 'object' && sibCount < 3 && !isComplete() && budget.count < budget.max) {
+                if (sib.memoizedProps) scanValue(sib.memoizedProps, 0);
+                sib = sib.sibling;
+                sibCount++;
+              }
+
+              var ch = fiber.child;
+              var chCount = 0;
+              while (ch && typeof ch === 'object' && chCount < 3 && !isComplete() && budget.count < budget.max) {
+                if (ch.memoizedProps) scanValue(ch.memoizedProps, 0);
+                ch = ch.sibling;
+                chCount++;
+              }
+
+              fiber = fiber.return;
+              hops++;
+            }
+          }
+        }
+      }
+
+      if (textHit) {
+        var resolvedSecEff =
+          extractEffortFromFragment(textHit.pair.secondaryRaw) ||
+          secondaryEffortHit ||
+          (structuredSecondaryHit && structuredSecondaryHit.effort) ||
+          '';
+        return {
+          pair: textHit.pair,
+          secondaryEffort: resolvedSecEff,
+          fullText: textHit.fullText
+        };
+      }
+      if (structuredSecondaryHit) {
+        return {
+          pair: { primaryRaw: '', secondaryRaw: structuredSecondaryHit.raw },
+          secondaryEffort: structuredSecondaryHit.effort || secondaryEffortHit || '',
+          fullText: ''
+        };
+      }
+      return null;
+    } catch (eFiber) {
+      return null;
+    }
+  }
+
+  function inspectNativeRow(rowEl, parsed, triggerTextNorm, popoverEl) {
     var svgs = rowEl.querySelectorAll ? Array.prototype.slice.call(rowEl.querySelectorAll('svg')) : [];
     var brandSvg = null;
+    var infoTriggerEl = null;
     var hasCheckSvg = false;
     var hasChevronSvg = false;
 
@@ -701,8 +1209,112 @@
         hasCheckSvg = true;
       } else if (kind === 'chevron') {
         hasChevronSvg = true;
+      } else if (kind === 'info' && !infoTriggerEl) {
+        var candidateInfo = findInfoTriggerWithinRow(rowEl, svgs[i]);
+        if (candidateInfo && candidateInfo !== rowEl) {
+          infoTriggerEl = candidateInfo;
+        }
       } else if (kind === 'brand' && !brandSvg && isLeadingBrandSvg(rowEl, svgs[i])) {
         brandSvg = svgs[i];
+      }
+    }
+
+    if (!infoTriggerEl && rowEl.querySelector) {
+      var fallbackTipTrigger = rowEl.querySelector('[data-slot="tooltip-trigger"], [aria-describedby], [data-tooltip]');
+      if (fallbackTipTrigger && fallbackTipTrigger !== rowEl) {
+        infoTriggerEl = fallbackTipTrigger;
+      }
+    }
+
+    var parentWrapperEl = isSingleRowWrapper(rowEl.parentElement, rowEl, popoverEl) ? rowEl.parentElement : null;
+    if (parentWrapperEl && !infoTriggerEl && parentWrapperEl.children) {
+      for (var pwi = 0; pwi < parentWrapperEl.children.length && !infoTriggerEl; pwi++) {
+        var pwChild = parentWrapperEl.children[pwi];
+        if (!pwChild || pwChild === rowEl) continue;
+        var pwSvgs = pwChild.querySelectorAll ? pwChild.querySelectorAll('svg') : [];
+        for (var psi = 0; psi < pwSvgs.length; psi++) {
+          if (detectSvgKind(pwSvgs[psi]) === 'info') {
+            infoTriggerEl = findInfoTriggerWithinRow(parentWrapperEl, pwSvgs[psi]) || pwChild;
+            break;
+          }
+        }
+        if (!infoTriggerEl && pwChild.querySelector) {
+          var sibTrig = pwChild.querySelector(
+            '[data-slot="tooltip-trigger"], [data-state], [aria-describedby], [title], [data-tooltip]'
+          );
+          if (sibTrig) infoTriggerEl = sibTrig;
+        }
+      }
+    }
+
+    var parentTooltipTriggerEl = null;
+    if (
+      parentWrapperEl &&
+      parentWrapperEl.hasAttribute &&
+      (parentWrapperEl.hasAttribute('data-state') ||
+        parentWrapperEl.getAttribute('data-slot') === 'tooltip-trigger' ||
+        parentWrapperEl.hasAttribute('aria-describedby'))
+    ) {
+      parentTooltipTriggerEl = parentWrapperEl;
+    }
+
+    var offloadDesc = '';
+    var offloadSecondaryRaw = '';
+    var offloadSecondaryEffort = '';
+    var descSources = [rowEl, infoTriggerEl, parentWrapperEl];
+    if (rowEl.querySelectorAll) {
+      var allDescs = rowEl.querySelectorAll('*');
+      var lim = Math.min(allDescs.length, 25);
+      for (var di = 0; di < lim; di++) {
+        descSources.push(allDescs[di]);
+      }
+    }
+
+    for (var ds = 0; ds < descSources.length && !offloadDesc; ds++) {
+      var srcEl = descSources[ds];
+      if (!srcEl || !srcEl.getAttribute) continue;
+      var attrCandidates = [
+        srcEl.getAttribute('title'),
+        srcEl.getAttribute('aria-label'),
+        srcEl.getAttribute('aria-description'),
+        srcEl.getAttribute('data-tooltip')
+      ];
+      for (var ac = 0; ac < attrCandidates.length; ac++) {
+        var attrPair = attrCandidates[ac] ? extractOffloadModelsFromText(attrCandidates[ac]) : null;
+        if (attrPair) {
+          offloadDesc = normalizeText(attrCandidates[ac]);
+          offloadSecondaryEffort = extractEffortFromFragment(attrPair.secondaryRaw);
+          break;
+        }
+      }
+      if (!offloadDesc && doc && doc.getElementById) {
+        var descId = srcEl.getAttribute('aria-describedby');
+        if (descId) {
+          var descParts = String(descId).split(/\s+/);
+          for (var dp = 0; dp < descParts.length && !offloadDesc; dp++) {
+            var descEl = descParts[dp] ? doc.getElementById(descParts[dp]) : null;
+            var idPair = descEl ? extractOffloadModelsFromText(descEl.textContent || '') : null;
+            if (idPair) {
+              offloadDesc = normalizeText(descEl.textContent || '');
+              offloadSecondaryEffort = extractEffortFromFragment(idPair.secondaryRaw);
+            }
+          }
+        }
+      }
+    }
+
+    if (parsed && parsed.isOrchestrator && !offloadDesc) {
+      var fiberHit = extractOffloadFromReactFiber(rowEl, infoTriggerEl, parentWrapperEl, parsed, popoverEl);
+      if (fiberHit && fiberHit.pair && fiberHit.pair.secondaryRaw) {
+        offloadDesc = fiberHit.fullText || '';
+        offloadSecondaryRaw = fiberHit.pair.secondaryRaw;
+        offloadSecondaryEffort = fiberHit.secondaryEffort || '';
+        if (parsed.cleanName) {
+          orchestratorSecondaryCache[parsed.cleanName] = {
+            raw: fiberHit.pair.secondaryRaw,
+            effort: offloadSecondaryEffort
+          };
+        }
       }
     }
 
@@ -735,6 +1347,11 @@
       el: rowEl,
       parsed: parsed,
       brandSvg: brandSvg,
+      infoTriggerEl: infoTriggerEl,
+      parentTooltipTriggerEl: parentTooltipTriggerEl,
+      offloadDesc: offloadDesc,
+      offloadSecondaryRaw: offloadSecondaryRaw,
+      offloadSecondaryEffort: offloadSecondaryEffort,
       isActive: isActive,
       hasSubmenu: hasSubmenu,
       isDisabled: isDisabled
@@ -813,6 +1430,10 @@
 
   function findNativeHeader(popoverEl, firstRowEl) {
     if (!popoverEl || !popoverEl.querySelectorAll) return null;
+    if (typeof popoverEl.querySelector === 'function') {
+      var existing = popoverEl.querySelector('[data-ag-pt-native-header="1"]');
+      if (existing) return existing;
+    }
     var candidates = popoverEl.querySelectorAll('div, span, p, h1, h2, h3, h4, header');
     for (var i = 0; i < candidates.length; i++) {
       var el = candidates[i];
@@ -1439,7 +2060,19 @@
           var optBtn = createEl('button', 'ag-pt-effort-item' + (boundItem.isChecked ? ' is-active' : ''));
           optBtn.type = 'button';
           optBtn.setAttribute('data-ag-pt-effort-label', boundItem.label);
-          optBtn.appendChild(createEl('span', 'ag-pt-effort-item-label', boundItem.label));
+          var itemMain = createEl('span', 'ag-pt-effort-item-main');
+          var lvl = getEffortLevel(boundItem.label);
+          if (lvl > 0) {
+            var meter = createEl('span', 'ag-pt-effort-meter');
+            meter.setAttribute('data-ag-pt-level', String(lvl));
+            meter.setAttribute('aria-hidden', 'true');
+            for (var b = 0; b < 4; b++) {
+              meter.appendChild(createEl('i', 'ag-pt-effort-bar' + (b < lvl ? ' is-on' : '')));
+            }
+            itemMain.appendChild(meter);
+          }
+          itemMain.appendChild(createEl('span', 'ag-pt-effort-item-label', boundItem.label));
+          optBtn.appendChild(itemMain);
           if (boundItem.isChecked) {
             optBtn.appendChild(createEl('span', 'ag-pt-effort-check', '✓'));
           }
@@ -1583,21 +2216,510 @@
     return result;
   }
 
+  function createSvgEl(tag, attrs) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var el = doc.createElementNS ? doc.createElementNS(ns, tag) : doc.createElement(tag);
+    if (attrs) {
+      var keys = Object.keys(attrs);
+      for (var k = 0; k < keys.length; k++) {
+        el.setAttribute(keys[k], String(attrs[keys[k]]));
+      }
+    }
+    return el;
+  }
+
+  var orchestratorSecondaryCache = Object.create(null);
+
+  function extractOffloadModelsFromText(text) {
+    var norm = normalizeText(text);
+    if (!norm) return null;
+
+    var mEn = norm.match(
+      /([A-Za-z0-9 .·()+-]+?)\s+(?:that\s+may\s+|may\s+|can\s+)?(?:offload|delegate|route)s?\b.{0,36}?\bto\s+(.+?)(?:\.(?:\s|$)|,|;|$)/i
+    );
+    if (mEn) {
+      var enLeft = normalizeText(mEn[1]);
+      var enRight = normalizeText(mEn[2]);
+      if (isRecognizableModelFragment(enLeft) && isRecognizableModelFragment(enRight)) {
+        return {
+          primaryRaw: enLeft,
+          secondaryRaw: enRight
+        };
+      }
+    }
+
+    var mZh = norm.match(/可将.{0,12}?分流至\s*(.+?)\s*(?:执行|处理)的\s*(.+?)\s*编排模型/);
+    if (mZh) {
+      return {
+        primaryRaw: normalizeText(mZh[2]),
+        secondaryRaw: normalizeText(mZh[1])
+      };
+    }
+
+    var stripped = norm.replace(/^(?:编排器|Orchestrator)\s*/i, '').trim();
+    var parenMatch = stripped.match(/^\((.+)\)$/);
+    if (parenMatch) stripped = normalizeText(parenMatch[1]);
+    var parts = stripped.split(/\s*(?:\+|→|->|&|\/)\s*/);
+    if (parts.length === 2) {
+      var left = normalizeText(parts[0]);
+      var right = normalizeText(parts[1]);
+      if (isRecognizableModelFragment(left) && isRecognizableModelFragment(right)) {
+        return { primaryRaw: left, secondaryRaw: right };
+      }
+    }
+
+    var mSecEn = norm.match(
+      /\b(?:offload|delegate|route)s?\b.{0,36}?\bto\s+(.+?)(?:\.(?:\s|$)|,|;|$)/i
+    );
+    if (mSecEn) {
+      var secEn = normalizeText(mSecEn[1]);
+      if (isRecognizableModelFragment(secEn)) {
+        return { primaryRaw: '', secondaryRaw: secEn };
+      }
+    }
+
+    var mSecZh = norm.match(/分流至\s*(.+?)(?:\s*(?:执行|处理)|[。，,.;]|$)/);
+    if (mSecZh) {
+      var secZh = normalizeText(mSecZh[1]);
+      if (isRecognizableModelFragment(secZh)) {
+        return { primaryRaw: '', secondaryRaw: secZh };
+      }
+    }
+
+    return null;
+  }
+
+  function readCachedSecondary(cleanName) {
+    var entry = cleanName ? orchestratorSecondaryCache[cleanName] : null;
+    if (!entry) return { raw: '', effort: '' };
+    if (typeof entry === 'string') {
+      return { raw: entry, effort: extractEffortFromFragment(entry) };
+    }
+    return { raw: entry.raw || '', effort: entry.effort || '' };
+  }
+
+  function lookupUnlockedModelEffort(secondaryRaw, allModelEntries) {
+    if (!secondaryRaw || !allModelEntries || allModelEntries.length === 0) return '';
+    var secParsed = parseModelRowText(secondaryRaw);
+    var tierMatch = secondaryRaw.match(/\b(Opus|Sonnet|Haiku)\b/i);
+    var tierLower = tierMatch ? tierMatch[1].toLowerCase() : '';
+    var cleanLower = normalizeText(secParsed.cleanName || secondaryRaw).toLowerCase();
+
+    if (secParsed.element) {
+      for (var i = 0; i < allModelEntries.length; i++) {
+        var row = allModelEntries[i];
+        if (!row || !row.parsed || row.parsed.isOrchestrator || !row.parsed.effort) continue;
+        if (row.parsed.element && row.parsed.element.z === secParsed.element.z) {
+          return row.parsed.effort;
+        }
+      }
+      return '';
+    }
+
+    if (secParsed.family === 'claude' || tierLower) {
+      var tierFallback = '';
+      for (var j = 0; j < allModelEntries.length; j++) {
+        var cr = allModelEntries[j];
+        if (!cr || !cr.parsed || cr.parsed.isOrchestrator || !cr.parsed.effort) continue;
+        var crLower = normalizeText(cr.parsed.cleanName || '').toLowerCase();
+        if (crLower === cleanLower) return cr.parsed.effort;
+        if (!tierFallback && tierLower && crLower.indexOf(tierLower) !== -1) {
+          tierFallback = cr.parsed.effort;
+        }
+      }
+      return tierFallback;
+    }
+
+    for (var k = 0; k < allModelEntries.length; k++) {
+      var mr = allModelEntries[k];
+      if (!mr || !mr.parsed || mr.parsed.isOrchestrator || !mr.parsed.effort) continue;
+      if (normalizeText(mr.parsed.cleanName || '').toLowerCase() === cleanLower) {
+        return mr.parsed.effort;
+      }
+    }
+    return '';
+  }
+
+  function formatModelShortTerm(rawModelStr, fallbackEffort) {
+    var norm = normalizeText(rawModelStr || '');
+    var parsed = parseModelRowText(norm);
+    var label = '';
+    if (parsed.element) {
+      label = parsed.element.sym;
+    } else if (parsed.family === 'claude' || /\bClaude\b|\bOpus\b|\bSonnet\b|\bHaiku\b/i.test(norm)) {
+      var mClaude = (parsed.cleanName || norm).match(/\b(Opus|Sonnet|Haiku)\b/i);
+      label = mClaude ? mClaude[1].charAt(0).toUpperCase() + mClaude[1].slice(1).toLowerCase() : 'Claude';
+    } else {
+      label = normalizeText(
+        (parsed.cleanName || norm)
+          .replace(/^(?:编排器|Orchestrator)\s*/i, '')
+          .replace(/^\((.+)\)$/, '$1')
+          .replace(/·\s*(?:Extra\s+High|Minimal|Low|Medium|High|Extra|XHigh|Max|最低|低|中|高|超高|最高)\s*$/i, '')
+      ) || 'AI';
+    }
+    var sub = formatEffortSubscript(parsed.effort || extractEffortFromFragment(norm) || fallbackEffort || '');
+    return { label: label, sub: sub };
+  }
+
+  function extractOrchestratorTerms(modelEntry, cachedSecEntry, allModelEntries) {
+    if (!modelEntry || !modelEntry.parsed) return [{ label: 'ORCH', sub: '' }];
+    var cachedObj =
+      typeof cachedSecEntry === 'string'
+        ? { raw: cachedSecEntry, effort: extractEffortFromFragment(cachedSecEntry) }
+        : cachedSecEntry || { raw: '', effort: '' };
+    var candidates = [modelEntry.offloadDesc, modelEntry.parsed.raw, modelEntry.parsed.cleanName];
+    var primaryRaw = '';
+    var secRaw = '';
+
+    for (var i = 0; i < candidates.length; i++) {
+      var pair = extractOffloadModelsFromText(candidates[i]);
+      if (pair) {
+        primaryRaw = pair.primaryRaw || modelEntry.parsed.cleanName;
+        secRaw = pair.secondaryRaw;
+        break;
+      }
+    }
+
+    if (!secRaw) {
+      secRaw = cachedObj.raw || modelEntry.offloadSecondaryRaw || '';
+      if (secRaw) {
+        primaryRaw = modelEntry.parsed.cleanName;
+      }
+    }
+
+    if (secRaw) {
+      var secEffort =
+        extractEffortFromFragment(secRaw) ||
+        cachedObj.effort ||
+        modelEntry.offloadSecondaryEffort ||
+        lookupUnlockedModelEffort(secRaw, allModelEntries);
+      return [
+        formatModelShortTerm(primaryRaw || modelEntry.parsed.cleanName, modelEntry.parsed.effort),
+        formatModelShortTerm(secRaw, secEffort)
+      ];
+    }
+    return [formatModelShortTerm(modelEntry.parsed.cleanName, modelEntry.parsed.effort)];
+  }
+
+  function buildOrchestratorWatermark(terms) {
+    var wrap = createEl('div', 'ag-pt-insp-watermark ag-pt-insp-watermark--formula is-unlocked');
+    wrap.setAttribute('aria-hidden', 'true');
+    var formulaTokens = [];
+
+    for (var i = 0; i < terms.length; i++) {
+      var term = terms[i];
+      if (i > 0) {
+        wrap.appendChild(createEl('b', 'ag-pt-wm-plus', '+'));
+      }
+      var termEl = createEl('b', 'ag-pt-wm-term');
+      termEl.appendChild(createEl('b', 'ag-pt-wm-sym', term.label));
+      if (term.sub) {
+        termEl.appendChild(createEl('sub', 'ag-pt-wm-sub', term.sub));
+        formulaTokens.push(term.label + '_' + term.sub);
+      } else {
+        formulaTokens.push(term.label);
+      }
+      wrap.appendChild(termEl);
+    }
+
+    wrap.setAttribute('data-ag-pt-formula', formulaTokens.join('+'));
+    return wrap;
+  }
+
+  function getNonElementWatermarkText(modelEntry) {
+    if (modelEntry && modelEntry.parsed && modelEntry.parsed.cleanName) {
+      var name = modelEntry.parsed.cleanName;
+      if (modelEntry.parsed.family === 'claude' || /^Claude\b/i.test(name)) {
+        var stripped = normalizeText(name.replace(/^Claude\s+/i, ''));
+        if (stripped) return stripped;
+      }
+      return name;
+    }
+    return 'AI';
+  }
+
+  function probeOrchestratorOffloadTooltip(modelEntry, state, onResolved, timerBucket) {
+    if (!doc || !modelEntry || !modelEntry.parsed || !modelEntry.parsed.isOrchestrator) return;
+    if (state && state.effortMenuOpen) return;
+    var cacheKey = modelEntry.parsed.cleanName;
+    var existingCache = readCachedSecondary(cacheKey);
+    if (existingCache.raw || modelEntry.offloadSecondaryRaw) return;
+    if (extractOffloadModelsFromText(modelEntry.offloadDesc || modelEntry.parsed.raw)) return;
+    if (modelEntry._agPtProbing) return;
+
+    var triggers = [];
+    function pushTrigger(el) {
+      if (el && triggers.indexOf(el) === -1) triggers.push(el);
+    }
+    pushTrigger(modelEntry.infoTriggerEl);
+    if (!modelEntry.hasSubmenu) {
+      pushTrigger(modelEntry.parentTooltipTriggerEl);
+      pushTrigger(modelEntry.el);
+    }
+    if (triggers.length === 0) return;
+
+    modelEntry._agPtProbing = true;
+    var done = false;
+    var localTimers = [];
+
+    function dismissTip() {
+      for (var ti = 0; ti < triggers.length; ti++) {
+        var tr = triggers[ti];
+        dispatchMouseEvent(tr, 'pointerleave', null);
+        dispatchMouseEvent(tr, 'mouseleave', null);
+        dispatchMouseEvent(tr, 'pointerout', null);
+        dispatchMouseEvent(tr, 'mouseout', null);
+      }
+    }
+
+    function finish(foundPair, fullText) {
+      if (done) return;
+      done = true;
+      modelEntry._agPtProbing = false;
+      for (var lt = 0; lt < localTimers.length; lt++) {
+        clearTimeout(localTimers[lt]);
+      }
+      dismissTip();
+      if (foundPair) {
+        var secEff = extractEffortFromFragment(foundPair.secondaryRaw);
+        orchestratorSecondaryCache[cacheKey] = { raw: foundPair.secondaryRaw, effort: secEff };
+        modelEntry.offloadDesc = fullText;
+        modelEntry.offloadSecondaryRaw = foundPair.secondaryRaw;
+        if (secEff && !modelEntry.offloadSecondaryEffort) {
+          modelEntry.offloadSecondaryEffort = secEff;
+        }
+        if (typeof onResolved === 'function') onResolved();
+      }
+    }
+
+    function checkDomTooltips() {
+      if (done || !doc) return false;
+      if (doc.getElementById) {
+        for (var ti = 0; ti < triggers.length; ti++) {
+          var tr = triggers[ti];
+          var descAttr = tr.getAttribute ? tr.getAttribute('aria-describedby') : '';
+          if (!descAttr) continue;
+          var ids = String(descAttr).split(/\s+/);
+          for (var ii = 0; ii < ids.length; ii++) {
+            var dEl = ids[ii] ? doc.getElementById(ids[ii]) : null;
+            if (!dEl) continue;
+            var dTxt = normalizeText(dEl.textContent || '');
+            var dPair = extractOffloadModelsFromText(dTxt);
+            if (dPair) {
+              finish(dPair, dTxt);
+              return true;
+            }
+          }
+        }
+      }
+      if (!doc.querySelectorAll) return false;
+      var tips = doc.querySelectorAll(
+        '[role="tooltip"], [data-radix-popper-content-wrapper], [data-slot="tooltip-content"], [data-slot="hover-card-content"], [data-floating-ui-portal], [data-side], .agy-overlay'
+      );
+      for (var i = 0; i < tips.length; i++) {
+        var tip = tips[i];
+        if (!tip || (tip.closest && tip.closest('[data-ag-plugin-ui="1"]'))) continue;
+        if (
+          tip.getAttribute &&
+          (tip.getAttribute('data-ag-pt-host') === '1' || tip.getAttribute('data-ag-pt-popper') === '1')
+        ) {
+          continue;
+        }
+        var txt = normalizeText(tip.textContent || '');
+        var pair = extractOffloadModelsFromText(txt);
+        if (pair) {
+          finish(pair, txt);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    for (var ti = 0; ti < triggers.length; ti++) {
+      var tr = triggers[ti];
+      var rect = null;
+      try {
+        if (typeof tr.getBoundingClientRect === 'function') {
+          rect = tr.getBoundingClientRect();
+        }
+      } catch (eRect) {}
+      dispatchMouseEvent(tr, 'pointerover', rect);
+      dispatchMouseEvent(tr, 'pointerenter', rect);
+      dispatchMouseEvent(tr, 'pointermove', rect);
+      dispatchMouseEvent(tr, 'mouseover', rect);
+      dispatchMouseEvent(tr, 'mouseenter', rect);
+    }
+
+    if (checkDomTooltips()) return;
+    var delays = [25, 100, 260, 520, 820, 1100];
+    for (var d = 0; d < delays.length; d++) {
+      (function (idx) {
+        var tid = setTimeout(function () {
+          if (done) return;
+          if (!checkDomTooltips() && idx === delays.length - 1) {
+            finish(null, '');
+          }
+        }, delays[idx]);
+        localTimers.push(tid);
+        if (timerBucket) timerBucket.push(tid);
+      })(d);
+    }
+  }
+
+  function buildAtomStructureSvg(elMeta) {
+    var svg = createSvgEl('svg', {
+      viewBox: '0 0 140 140',
+      width: '140',
+      height: '140',
+      'aria-hidden': 'true'
+    });
+    svg.classList.add('ag-pt-atom-svg');
+
+    var shells = getElectronShells(elMeta.z);
+    var n = shells.length;
+    svg.setAttribute('data-ag-pt-atom-kind', 'bohr');
+    svg.setAttribute('data-ag-pt-shells', shells.join('-'));
+    svg.setAttribute('data-ag-pt-nucleus-sym', elMeta.sym);
+
+    // 1. Subtle yet detail-preserving outer electron shells & electrons (drawn first, behind nucleus)
+    var radii = [];
+    if (n === 1) {
+      radii = [42];
+    } else if (n === 2) {
+      radii = [34, 54];
+    } else {
+      for (var ri = 0; ri < n; ri++) {
+        radii.push(26 + (ri * 36) / (n - 1));
+      }
+    }
+
+    var innerG = n > 1 ? createSvgEl('g') : null;
+    if (innerG) innerG.classList.add('ag-pt-atom-orbit-inner');
+    var outerG = createSvgEl('g');
+    outerG.classList.add('ag-pt-atom-orbit-outer');
+
+    for (var sIdx = 0; sIdx < n; sIdx++) {
+      var r = radii[sIdx];
+      var count = shells[sIdx] || 0;
+      var isOuter = sIdx === n - 1;
+      var hostG = isOuter || !innerG ? outerG : innerG;
+
+      hostG.appendChild(
+        createSvgEl('circle', {
+          cx: 70,
+          cy: 70,
+          r: r.toFixed(1),
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': isOuter ? '0.95' : '0.7',
+          'stroke-opacity': isOuter ? '0.32' : '0.19'
+        })
+      );
+
+      var dotR = isOuter
+        ? count <= 8
+          ? 2.1
+          : 1.65
+        : count <= 8
+          ? 1.55
+          : count <= 18
+            ? 1.25
+            : 1.0;
+
+      for (var k = 0; k < count; k++) {
+        var theta = Math.PI + (2 * Math.PI * k) / count + sIdx * 0.32;
+        var ex = (70 + r * Math.cos(theta)).toFixed(1);
+        var ey = (70 + r * Math.sin(theta)).toFixed(1);
+        hostG.appendChild(
+          createSvgEl('circle', {
+            cx: ex,
+            cy: ey,
+            r: dotR,
+            fill: 'currentColor',
+            'fill-opacity': isOuter ? '0.58' : '0.38'
+          })
+        );
+      }
+    }
+
+    if (innerG) svg.appendChild(innerG);
+    svg.appendChild(outerG);
+
+    // 2. Strengthened atomic nucleus displaying the bold element symbol (on top, intact inside right edge)
+    var nucGroup = createSvgEl('g');
+    nucGroup.appendChild(
+      createSvgEl('circle', {
+        cx: 70,
+        cy: 70,
+        r: 24,
+        fill: 'currentColor',
+        'fill-opacity': '0.14'
+      })
+    );
+    nucGroup.appendChild(
+      createSvgEl('circle', {
+        cx: 70,
+        cy: 70,
+        r: 17.5,
+        fill: 'currentColor',
+        'fill-opacity': '0.22',
+        stroke: 'currentColor',
+        'stroke-width': '1.4',
+        'stroke-opacity': '0.72'
+      })
+    );
+    var nucText = createSvgEl('text', {
+      x: 70,
+      y: 70,
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+      'font-size': elMeta.sym.length === 1 ? '17' : '15',
+      'font-weight': '800',
+      fill: 'currentColor',
+      'fill-opacity': '0.96'
+    });
+    nucText.classList.add('ag-pt-atom-nuc-sym');
+    nucText.textContent = elMeta.sym;
+    nucGroup.appendChild(nucText);
+    svg.appendChild(nucGroup);
+
+    return svg;
+  }
+
   function clampPopoverToViewport(clampTargetEl) {
     if (!clampTargetEl || typeof window === 'undefined') return;
+    if (clampTargetEl._agPtClampRaf && typeof cancelAnimationFrame === 'function') {
+      try {
+        cancelAnimationFrame(clampTargetEl._agPtClampRaf);
+      } catch (e) {}
+      clampTargetEl._agPtClampRaf = null;
+    }
+    if (clampTargetEl._agPtClampTimer) {
+      clearTimeout(clampTargetEl._agPtClampTimer);
+      clampTargetEl._agPtClampTimer = null;
+    }
     if (clampTargetEl.getAttribute('data-ag-pt-mode') !== 'periodic') {
+      clampTargetEl.style.removeProperty('translate');
       clampTargetEl.style.removeProperty('--ag-pt-shift-x');
       clampTargetEl.style.removeProperty('--ag-pt-shift-y');
+      clampTargetEl._agPtShiftX = 0;
+      clampTargetEl._agPtShiftY = 0;
       return;
     }
     var runClamp = function () {
+      clampTargetEl._agPtClampRaf = null;
       if (!clampTargetEl || !clampTargetEl.isConnected) return;
       if (typeof clampTargetEl.getBoundingClientRect !== 'function') return;
-      clampTargetEl.style.setProperty('--ag-pt-shift-x', '0px');
-      clampTargetEl.style.setProperty('--ag-pt-shift-y', '0px');
 
       var rect = clampTargetEl.getBoundingClientRect();
       if (!rect || (rect.width === 0 && rect.height === 0)) return;
+
+      var curDx = clampTargetEl._agPtShiftX || 0;
+      var curDy = clampTargetEl._agPtShiftY || 0;
+      var rawLeft = rect.left - curDx;
+      var rawRight = rect.right - curDx;
+      var rawTop = rect.top - curDy;
+      var rawBottom = rect.bottom - curDy;
 
       var vw = window.innerWidth || 1280;
       var vh = window.innerHeight || 800;
@@ -1605,27 +2727,176 @@
       var dx = 0;
       var dy = 0;
 
-      if (rect.right > vw - margin) {
-        dx = vw - margin - rect.right;
+      if (rawRight > vw - margin) {
+        dx = vw - margin - rawRight;
       }
-      if (rect.left + dx < margin) {
-        dx = margin - rect.left;
+      if (rawLeft + dx < margin) {
+        dx = margin - rawLeft;
       }
-      if (rect.bottom > vh - margin) {
-        dy = vh - margin - rect.bottom;
+      if (rawBottom > vh - margin) {
+        dy = vh - margin - rawBottom;
       }
-      if (rect.top + dy < margin) {
-        dy = margin - rect.top;
+      if (rawTop + dy < margin) {
+        dy = margin - rawTop;
       }
 
-      clampTargetEl.style.setProperty('--ag-pt-shift-x', Math.round(dx) + 'px');
-      clampTargetEl.style.setProperty('--ag-pt-shift-y', Math.round(dy) + 'px');
+      dx = Math.round(dx);
+      dy = Math.round(dy);
+      if (dx === curDx && dy === curDy) return;
+
+      clampTargetEl._agPtShiftX = dx;
+      clampTargetEl._agPtShiftY = dy;
+      if (dx === 0 && dy === 0) {
+        clampTargetEl.style.removeProperty('translate');
+      } else {
+        clampTargetEl.style.setProperty('translate', dx + 'px ' + dy + 'px');
+      }
     };
 
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(runClamp);
+      clampTargetEl._agPtClampRaf = requestAnimationFrame(runClamp);
+      clampTargetEl._agPtClampTimer = setTimeout(function () {
+        clampTargetEl._agPtClampTimer = null;
+        runClamp();
+      }, 60);
     } else {
       runClamp();
+    }
+  }
+
+  function buildCellElement(elem, entry, orchEntry, lang, isExt) {
+    var cellEl = doc.createElement(entry ? 'button' : 'div');
+    cellEl.className = 'ag-pt-cell ' + (entry ? 'ag-pt-cell--unlocked' : 'ag-pt-cell--locked') + (entry && entry.isActive ? ' ag-pt-cell--active' : '') + (isExt ? ' ag-pt-ext' : '');
+    if (entry) {
+      cellEl.type = 'button';
+      cellEl.setAttribute('title', entry.parsed.cleanName);
+    } else {
+      cellEl.setAttribute('title', elem.z + ' ' + elem.sym + ' · ' + (lang === 'zh' ? elem.zh : elem.en));
+    }
+    cellEl.style.gridRow = String(elem.row);
+    cellEl.style.gridColumn = String(elem.col);
+    cellEl.setAttribute('data-ag-pt-z', String(elem.z));
+    cellEl.setAttribute('data-ag-pt-sym', elem.sym);
+    cellEl.setAttribute('data-ag-pt-cat', elem.cat);
+    cellEl.setAttribute('data-ag-pt-unlocked', entry ? '1' : '0');
+    if (isExt) {
+      cellEl.setAttribute('data-ag-pt-ext', '1');
+    }
+
+    var zEl = createEl('div', 'ag-pt-cell-z', elem.z);
+    if (entry || orchEntry) {
+      var cellTop = createEl('div', 'ag-pt-cell-top');
+      cellTop.appendChild(zEl);
+      if (entry) {
+        if (entry.isActive) {
+          cellTop.appendChild(createEl('div', 'ag-pt-cell-check', '✓'));
+        } else if (entry.parsed.effort) {
+          cellTop.appendChild(createEl('div', 'ag-pt-cell-effort', formatTileEffort(entry.parsed.effort, lang)));
+        } else if (entry.parsed.isNew) {
+          cellTop.appendChild(createEl('div', 'ag-pt-cell-newdot'));
+        }
+      } else {
+        cellTop.appendChild(createEl('div', 'ag-pt-cell-orchdot'));
+      }
+      cellEl.appendChild(cellTop);
+    } else {
+      cellEl.appendChild(zEl);
+    }
+
+    cellEl.appendChild(createEl('div', 'ag-pt-cell-sym', elem.sym));
+    cellEl.appendChild(createEl('div', 'ag-pt-cell-name', lang === 'zh' ? elem.zh : elem.en));
+    return cellEl;
+  }
+
+  function appendFBlockMarkers(container, t, isExt) {
+    var ph57 = createEl('div', 'ag-pt-placeholder' + (isExt ? ' ag-pt-ext' : ''), t.placeholder57);
+    ph57.style.gridRow = '6';
+    ph57.style.gridColumn = '3';
+    ph57.setAttribute('data-ag-pt-cat', 'lanthanide');
+    if (isExt) ph57.setAttribute('data-ag-pt-ext', '1');
+    container.appendChild(ph57);
+
+    var ph89 = createEl('div', 'ag-pt-placeholder' + (isExt ? ' ag-pt-ext' : ''), t.placeholder89);
+    ph89.style.gridRow = '7';
+    ph89.style.gridColumn = '3';
+    ph89.setAttribute('data-ag-pt-cat', 'actinide');
+    if (isExt) ph89.setAttribute('data-ag-pt-ext', '1');
+    container.appendChild(ph89);
+
+    var laLabel = createEl('div', 'ag-pt-series-label' + (isExt ? ' ag-pt-ext' : ''), t.lanthanideLabel);
+    laLabel.style.gridRow = '9';
+    laLabel.style.gridColumn = '1 / 4';
+    if (isExt) laLabel.setAttribute('data-ag-pt-ext', '1');
+    container.appendChild(laLabel);
+
+    var acLabel = createEl('div', 'ag-pt-series-label' + (isExt ? ' ag-pt-ext' : ''), t.actinideLabel);
+    acLabel.style.gridRow = '10';
+    acLabel.style.gridColumn = '1 / 4';
+    if (isExt) acLabel.setAttribute('data-ag-pt-ext', '1');
+    container.appendChild(acLabel);
+  }
+
+  var extTemplateCache = Object.create(null);
+
+  function getStaticExtendedTemplate(lang, t) {
+    if (extTemplateCache[lang]) return extTemplateCache[lang];
+    var useFrag = typeof doc.createDocumentFragment === 'function';
+    var container = useFrag ? doc.createDocumentFragment() : createEl('div');
+    appendFBlockMarkers(container, t, true);
+    for (var i = 0; i < ELEMENTS.length; i++) {
+      var elem = ELEMENTS[i];
+      if (elem.row > 3) {
+        container.appendChild(buildCellElement(elem, null, null, lang, true));
+      }
+    }
+    extTemplateCache[lang] = container;
+    return container;
+  }
+
+  function appendExtendedTilesToGrid(gridEl, initialMaxRow, compactMaxRow, elementMap, orchestratorByZ, lang, t) {
+    var hasHeavyEntry = false;
+    for (var i = 0; i < ELEMENTS.length; i++) {
+      var el = ELEMENTS[i];
+      if (el.row > 3 && (elementMap[el.z] || orchestratorByZ[el.z])) {
+        hasHeavyEntry = true;
+        break;
+      }
+    }
+
+    if (initialMaxRow === 3 && compactMaxRow === 3 && !hasHeavyEntry) {
+      var cached = getStaticExtendedTemplate(lang, t);
+      if (cached && typeof cached.cloneNode === 'function' && cached.nodeType === 11) {
+        gridEl.appendChild(cached.cloneNode(true));
+        return;
+      }
+      var children = cached ? cached.children : [];
+      for (var c = 0; c < children.length; c++) {
+        gridEl.appendChild(children[c].cloneNode(true));
+      }
+      return;
+    }
+
+    var useFrag = typeof doc.createDocumentFragment === 'function';
+    var target = useFrag ? doc.createDocumentFragment() : gridEl;
+    if (initialMaxRow < 9) {
+      appendFBlockMarkers(target, t, compactMaxRow < 9);
+    }
+    for (var j = 0; j < ELEMENTS.length; j++) {
+      var elem = ELEMENTS[j];
+      if (elem.row > initialMaxRow) {
+        target.appendChild(
+          buildCellElement(
+            elem,
+            elementMap[elem.z] || null,
+            orchestratorByZ[elem.z] || null,
+            lang,
+            elem.row > compactMaxRow
+          )
+        );
+      }
+    }
+    if (useFrag) {
+      gridEl.appendChild(target);
     }
   }
 
@@ -1644,7 +2915,7 @@
     var firstUnlockedElEntry = null;
 
     var detailedRows = classifiedRows.map(function (item) {
-      return inspectNativeRow(item.el, item.parsed, triggerText);
+      return inspectNativeRow(item.el, item.parsed, triggerText, popoverEl);
     });
 
     for (var i = 0; i < detailedRows.length; i++) {
@@ -1683,27 +2954,57 @@
 
     var unlockedCount = Object.keys(elementMap).length;
     var viewMode = state.viewMode === 'list' ? 'list' : 'periodic';
-    var scaleMode = state.scaleMode === 'compact' ? 'compact' : 'full';
+    var scaleMode = state.scaleMode === 'full' ? 'full' : 'compact';
 
     // Mark native nodes non-destructively (never remove or reparent React nodes)
     popoverEl.setAttribute('data-ag-pt-host', '1');
     popoverEl.setAttribute('data-ag-pt-mode', viewMode);
     popoverEl.setAttribute('data-ag-pt-scale', scaleMode);
-    // Always clamp popoverEl itself (never an outer portal/shell ancestor)
-    popoverEl.setAttribute('data-ag-pt-clamp-target', '1');
 
     var ancestors = collectShellAncestors(popoverEl);
+    var clampTargetEl = popoverEl;
+    for (var cIdx = 0; cIdx < ancestors.length; cIdx++) {
+      if (ancestors[cIdx].role === 'shell') {
+        clampTargetEl = ancestors[cIdx].el;
+      }
+    }
+
+    if (clampTargetEl !== popoverEl) {
+      popoverEl.removeAttribute('data-ag-pt-clamp-target');
+      popoverEl.style.removeProperty('translate');
+      popoverEl.style.removeProperty('--ag-pt-shift-x');
+      popoverEl.style.removeProperty('--ag-pt-shift-y');
+      popoverEl._agPtShiftX = 0;
+      popoverEl._agPtShiftY = 0;
+    }
+
     for (var aIdx = 0; aIdx < ancestors.length; aIdx++) {
       var anc = ancestors[aIdx];
-      anc.el.removeAttribute('data-ag-pt-clamp-target');
-      anc.el.style.removeProperty('--ag-pt-shift-x');
-      anc.el.style.removeProperty('--ag-pt-shift-y');
+      if (anc.el !== clampTargetEl) {
+        anc.el.removeAttribute('data-ag-pt-clamp-target');
+        anc.el.style.removeProperty('translate');
+        anc.el.style.removeProperty('--ag-pt-shift-x');
+        anc.el.style.removeProperty('--ag-pt-shift-y');
+        anc.el._agPtShiftX = 0;
+        anc.el._agPtShiftY = 0;
+      }
       if (anc.role === 'popper') {
         anc.el.setAttribute('data-ag-pt-popper', '1');
         anc.el.setAttribute('data-ag-pt-mode', viewMode);
       } else {
         anc.el.setAttribute('data-ag-pt-shell', '1');
         anc.el.setAttribute('data-ag-pt-mode', viewMode);
+      }
+    }
+
+    // Clamp outermost unified visual shell (or popoverEl if no shell) so footer & table move together
+    clampTargetEl.setAttribute('data-ag-pt-clamp-target', '1');
+
+    // Remove previous plugin UI inside this popover BEFORE scanning native header & building fresh DOM
+    var existingRoots = popoverEl.querySelectorAll('.ag-pt-root[data-ag-plugin-ui="1"]');
+    for (var ex = 0; ex < existingRoots.length; ex++) {
+      if (existingRoots[ex].parentNode) {
+        existingRoots[ex].parentNode.removeChild(existingRoots[ex]);
       }
     }
 
@@ -1715,14 +3016,6 @@
     var nativeHeader = findNativeHeader(popoverEl, firstRowEl);
     if (nativeHeader) {
       nativeHeader.setAttribute('data-ag-pt-native-header', '1');
-    }
-
-    // Remove previous plugin UI inside this popover before building fresh DOM
-    var existingRoots = popoverEl.querySelectorAll('.ag-pt-root[data-ag-plugin-ui="1"]');
-    for (var ex = 0; ex < existingRoots.length; ex++) {
-      if (existingRoots[ex].parentNode) {
-        existingRoots[ex].parentNode.removeChild(existingRoots[ex]);
-      }
     }
 
     var rootEl = createEl('div', 'ag-pt-root');
@@ -1785,28 +3078,157 @@
     headerEl.appendChild(controlsEl);
     rootEl.appendChild(headerEl);
 
-    // 2. Body (Periodic Grid + Dock)
+    // 2. Body (Periodic Table Frame with Lazy Coordinate Axes + Dock)
     var bodyEl = createEl('div', 'ag-pt-body');
+    var tableFrame = createEl('div', 'ag-pt-table-frame');
+    var groupAxisEl = createEl('div', 'ag-pt-group-axis ag-pt-ext');
+    groupAxisEl.setAttribute('aria-hidden', 'true');
+    var tableRow = createEl('div', 'ag-pt-table-row');
+    var periodAxisEl = createEl('div', 'ag-pt-period-axis ag-pt-ext');
+    periodAxisEl.setAttribute('aria-hidden', 'true');
     var gridEl = createEl('div', 'ag-pt-grid');
     gridEl.setAttribute('data-ag-pt-scale', scaleMode);
+
+    var fullAxesMounted = false;
+    function ensureFullAxes() {
+      if (fullAxesMounted) return;
+      fullAxesMounted = true;
+      var useFrag = typeof doc.createDocumentFragment === 'function';
+      var gTarget = useFrag ? doc.createDocumentFragment() : groupAxisEl;
+      for (var gCol = 1; gCol <= 18; gCol++) {
+        gTarget.appendChild(createEl('div', 'ag-pt-axis-num', gCol));
+      }
+      if (useFrag) groupAxisEl.appendChild(gTarget);
+
+      var pTarget = useFrag ? doc.createDocumentFragment() : periodAxisEl;
+      for (var pRow = 1; pRow <= 7; pRow++) {
+        pTarget.appendChild(createEl('div', 'ag-pt-axis-num', pRow));
+      }
+      if (useFrag) periodAxisEl.appendChild(pTarget);
+    }
 
     // Center Inspector Cavity (cols 3..12, rows 1..3)
     var inspectorEl = createEl('div', 'ag-pt-inspector');
     gridEl.appendChild(inspectorEl);
 
+    function appendKbdHint(container, parts) {
+      for (var pi = 0; pi < parts.length; pi++) {
+        var part = parts[pi];
+        if (typeof part === 'string') {
+          container.appendChild(createEl('span', 'ag-pt-hint-txt', part));
+        } else if (part && part.kbd) {
+          container.appendChild(createEl('kbd', 'ag-pt-kbd', part.kbd));
+        } else if (part && part.dot) {
+          var dot = createEl('span', 'ag-pt-hint-dot');
+          dot.setAttribute('aria-hidden', 'true');
+          container.appendChild(dot);
+        } else if (part && part.sep) {
+          container.appendChild(createEl('span', 'ag-pt-hint-sep', '·'));
+        }
+      }
+    }
+
+    if (!popoverEl._agPtProbeTimers) {
+      popoverEl._agPtProbeTimers = [];
+    } else {
+      for (var pt = 0; pt < popoverEl._agPtProbeTimers.length; pt++) {
+        clearTimeout(popoverEl._agPtProbeTimers[pt]);
+      }
+      popoverEl._agPtProbeTimers = [];
+    }
+
+    var lastInspectedKey = '';
+    var currentInspectedTarget = null;
     function renderInspector(target) {
+      currentInspectedTarget = target;
+      var elMeta = target ? target.elMeta || (target.modelEntry && target.modelEntry.parsed.element) || null : null;
+      var modelEntry = target ? target.modelEntry || null : null;
+      var cachedSecObj =
+        modelEntry && modelEntry.parsed && modelEntry.parsed.isOrchestrator
+          ? readCachedSecondary(modelEntry.parsed.cleanName)
+          : { raw: '', effort: '' };
+      var orchTerms =
+        modelEntry && modelEntry.parsed && modelEntry.parsed.isOrchestrator
+          ? extractOrchestratorTerms(modelEntry, cachedSecObj, detailedRows)
+          : null;
+      var orchSig = orchTerms
+        ? orchTerms
+            .map(function (tm) {
+              return tm.label + (tm.sub ? '_' + tm.sub : '');
+            })
+            .join('+')
+        : '';
+      var inspKey = !target
+        ? 'EMPTY'
+        : (elMeta ? String(elMeta.z) : '') +
+          '|' +
+          (modelEntry
+            ? modelEntry.parsed.cleanName +
+              '|' +
+              (modelEntry.parsed.effort || '') +
+              '|' +
+              (modelEntry.isActive ? '1' : '0') +
+              '|' +
+              orchSig
+            : 'locked');
+      if (inspKey === lastInspectedKey) return;
+      lastInspectedKey = inspKey;
+
       while (inspectorEl.firstChild) inspectorEl.removeChild(inspectorEl.firstChild);
 
       if (!target) {
+        inspectorEl.removeAttribute('data-ag-pt-cat');
         var emptyEl = createEl('div', 'ag-pt-insp-empty', t.noElementSelected);
         inspectorEl.appendChild(emptyEl);
         return;
       }
 
-      var elMeta = target.elMeta || (target.modelEntry && target.modelEntry.parsed.element) || null;
-      var modelEntry = target.modelEntry || null;
+      inspectorEl.setAttribute('data-ag-pt-cat', elMeta ? elMeta.cat : 'other');
+      if (modelEntry && modelEntry.parsed.isOrchestrator) {
+        inspectorEl.appendChild(buildOrchestratorWatermark(orchTerms));
+        if (
+          !cachedSecObj.raw &&
+          !modelEntry.offloadSecondaryRaw &&
+          !extractOffloadModelsFromText(modelEntry.offloadDesc || modelEntry.parsed.raw)
+        ) {
+          probeOrchestratorOffloadTooltip(
+            modelEntry,
+            state,
+            function () {
+              if (currentInspectedTarget === target) {
+                renderInspector(target);
+              }
+            },
+            popoverEl._agPtProbeTimers
+          );
+        }
+      } else if (elMeta) {
+        var atomWm = createEl('div', 'ag-pt-insp-watermark ag-pt-insp-watermark--atom' + (modelEntry ? ' is-unlocked' : ''));
+        atomWm.setAttribute('aria-hidden', 'true');
+        atomWm.appendChild(buildAtomStructureSvg(elMeta));
+        inspectorEl.appendChild(atomWm);
+      } else {
+        var textWm = createEl(
+          'div',
+          'ag-pt-insp-watermark ag-pt-insp-watermark--text' + (modelEntry ? ' is-unlocked' : ''),
+          getNonElementWatermarkText(modelEntry)
+        );
+        textWm.setAttribute('aria-hidden', 'true');
+        inspectorEl.appendChild(textWm);
+      }
 
-      // Left Specimen Card
+      // Left Column: Status Badge above Element Specimen Card
+      var leftCol = createEl('div', 'ag-pt-insp-left');
+      if (modelEntry) {
+        if (modelEntry.isActive) {
+          leftCol.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--active ag-pt-badge--status', t.badgeActive));
+        } else {
+          leftCol.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--unlocked ag-pt-badge--status', t.badgeUnlocked));
+        }
+      } else if (elMeta) {
+        leftCol.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--locked ag-pt-badge--status', t.badgeLocked));
+      }
+
       var specimen = createEl('div', 'ag-pt-insp-specimen');
       if (elMeta) {
         specimen.setAttribute('data-ag-pt-cat', elMeta.cat);
@@ -1814,6 +3236,7 @@
         specimen.appendChild(createEl('span', 'ag-pt-insp-z', elMeta.z));
         specimen.appendChild(createEl('span', 'ag-pt-insp-sym', elMeta.sym));
         specimen.appendChild(createEl('span', 'ag-pt-insp-name', lang === 'zh' ? elMeta.zh : elMeta.en));
+        specimen.appendChild(createEl('span', 'ag-pt-insp-mass', formatAtomicMass(elMeta.mass)));
       } else {
         specimen.setAttribute('data-ag-pt-cat', 'other');
         specimen.classList.add('is-unlocked');
@@ -1830,6 +3253,7 @@
           )
         );
       }
+      leftCol.appendChild(specimen);
 
       // Right Metadata Column
       var infoCol = createEl('div', 'ag-pt-insp-info');
@@ -1851,16 +3275,10 @@
         if (modelEntry.parsed.isNew) {
           topRow.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--new', t.badgeNew));
         }
-        if (modelEntry.isActive) {
-          topRow.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--active', t.badgeActive));
-        } else {
-          topRow.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--unlocked', t.badgeUnlocked));
-        }
       } else if (elMeta) {
         topRow.appendChild(
           createEl('span', 'ag-pt-insp-model', lang === 'zh' ? elMeta.zh + ' (' + elMeta.en + ')' : elMeta.en)
         );
-        topRow.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--locked', t.badgeLocked));
       }
 
       var subLine = createEl('div', 'ag-pt-insp-sub');
@@ -1872,17 +3290,31 @@
       }
 
       var hintLine = createEl('div', 'ag-pt-insp-hint');
+      var zh = lang === 'zh';
       if (modelEntry) {
         if (modelEntry.isActive && modelEntry.hasSubmenu) {
-          hintLine.textContent = t.hintActiveSubmenu;
+          appendKbdHint(hintLine, [
+            { dot: true },
+            zh ? '当前使用' : 'Active',
+            { sep: true },
+            { kbd: zh ? '右键' : 'Right' },
+            zh ? '调整思考深度' : 'Change effort'
+          ]);
         } else if (modelEntry.hasSubmenu) {
-          hintLine.textContent = t.hintSubmenu;
+          appendKbdHint(hintLine, [
+            { kbd: zh ? '左键' : 'Left' },
+            zh ? '切换模型' : 'Select',
+            { sep: true },
+            { kbd: zh ? '右键' : 'Right' },
+            zh ? '选择思考深度' : 'Effort'
+          ]);
         } else if (modelEntry.isActive) {
-          hintLine.textContent = t.hintActive;
+          appendKbdHint(hintLine, [{ dot: true }, t.hintActive]);
         } else {
-          hintLine.textContent = t.hintDirect;
+          appendKbdHint(hintLine, [{ kbd: zh ? '左键' : 'Left' }, zh ? '切换为此模型' : 'Select model']);
         }
       } else {
+        hintLine.classList.add('is-muted');
         hintLine.textContent = t.hintLocked;
       }
 
@@ -1890,7 +3322,7 @@
       infoCol.appendChild(subLine);
       infoCol.appendChild(hintLine);
 
-      inspectorEl.appendChild(specimen);
+      inspectorEl.appendChild(leftCol);
       inspectorEl.appendChild(infoCol);
     }
 
@@ -1904,111 +3336,89 @@
     }
     renderInspector(defaultTarget);
 
-    // Render Periodic Table Tiles
-    var maxRow = computeEffectiveMaxRow(scaleMode, elementMap);
-    gridEl.setAttribute('data-ag-pt-max-row', String(maxRow));
+    // Render Periodic Table Tiles (initially only up to compactMaxRow in 1-18 mode)
+    var compactMaxRow = computeEffectiveMaxRow('compact', elementMap);
+    var initialMaxRow = computeEffectiveMaxRow(scaleMode, elementMap);
+    var fullGridMounted = initialMaxRow >= 10;
+    gridEl.setAttribute('data-ag-pt-max-row', String(initialMaxRow));
+    if (fullGridMounted) {
+      ensureFullAxes();
+    }
 
-    if (maxRow >= 9) {
-      var ph57 = createEl('div', 'ag-pt-placeholder', t.placeholder57);
-      ph57.style.gridRow = '6';
-      ph57.style.gridColumn = '3';
-      ph57.setAttribute('data-ag-pt-cat', 'lanthanide');
-      gridEl.appendChild(ph57);
-
-      var ph89 = createEl('div', 'ag-pt-placeholder', t.placeholder89);
-      ph89.style.gridRow = '7';
-      ph89.style.gridColumn = '3';
-      ph89.setAttribute('data-ag-pt-cat', 'actinide');
-      gridEl.appendChild(ph89);
-
-      var laLabel = createEl('div', 'ag-pt-series-label', t.lanthanideLabel);
-      laLabel.style.gridRow = '9';
-      laLabel.style.gridColumn = '1 / 4';
-      gridEl.appendChild(laLabel);
-
-      var acLabel = createEl('div', 'ag-pt-series-label', t.actinideLabel);
-      acLabel.style.gridRow = '10';
-      acLabel.style.gridColumn = '1 / 4';
-      gridEl.appendChild(acLabel);
+    var useInitialFrag = typeof doc.createDocumentFragment === 'function';
+    var initialTarget = useInitialFrag ? doc.createDocumentFragment() : gridEl;
+    if (initialMaxRow >= 9) {
+      appendFBlockMarkers(initialTarget, t, compactMaxRow < 9);
     }
 
     for (var eIdx = 0; eIdx < ELEMENTS.length; eIdx++) {
       var elem = ELEMENTS[eIdx];
-      if (elem.row > maxRow) continue;
-
-      var entry = elementMap[elem.z] || null;
-      var orchEntry = orchestratorByZ[elem.z] || null;
-      var cellBtn = createEl('button', 'ag-pt-cell');
-      cellBtn.type = 'button';
-      cellBtn.style.gridRow = String(elem.row);
-      cellBtn.style.gridColumn = String(elem.col);
-      cellBtn.setAttribute('data-ag-pt-z', String(elem.z));
-      cellBtn.setAttribute('data-ag-pt-sym', elem.sym);
-      cellBtn.setAttribute('data-ag-pt-cat', elem.cat);
-
-      if (entry) {
-        cellBtn.classList.add('ag-pt-cell--unlocked');
-        cellBtn.setAttribute('data-ag-pt-unlocked', '1');
-        if (entry.isActive) {
-          cellBtn.classList.add('ag-pt-cell--active');
-        }
-        cellBtn.setAttribute('title', entry.parsed.cleanName);
-      } else {
-        cellBtn.classList.add('ag-pt-cell--locked');
-        cellBtn.setAttribute('data-ag-pt-unlocked', '0');
-        cellBtn.setAttribute('title', elem.z + ' ' + elem.sym + ' · ' + (lang === 'zh' ? elem.zh : elem.en));
-      }
-
-      // Top row inside tile: atomic number + effort/check indicator
-      var cellTop = createEl('div', 'ag-pt-cell-top');
-      cellTop.appendChild(createEl('span', 'ag-pt-cell-z', elem.z));
-      if (entry) {
-        if (entry.isActive) {
-          cellTop.appendChild(createEl('span', 'ag-pt-cell-check', '✓'));
-        } else if (entry.parsed.effort) {
-          cellTop.appendChild(createEl('span', 'ag-pt-cell-effort', formatTileEffort(entry.parsed.effort, lang)));
-        } else if (entry.parsed.isNew) {
-          cellTop.appendChild(createEl('span', 'ag-pt-cell-newdot'));
-        }
-      } else if (orchEntry) {
-        cellTop.appendChild(createEl('span', 'ag-pt-cell-orchdot'));
-      }
-
-      var symEl = createEl('span', 'ag-pt-cell-sym', elem.sym);
-      var subEl = createEl('span', 'ag-pt-cell-name', lang === 'zh' ? elem.zh : elem.en);
-
-      cellBtn.appendChild(cellTop);
-      cellBtn.appendChild(symEl);
-      cellBtn.appendChild(subEl);
-
-      (function (boundElem, boundEntry, boundBtn) {
-        var showHover = function () {
-          if (state.effortMenuOpen) return;
-          renderInspector({ elMeta: boundElem, modelEntry: boundEntry });
-        };
-        boundBtn.addEventListener('mouseenter', showHover);
-        boundBtn.addEventListener('focus', showHover);
-        if (boundEntry) {
-          boundBtn.addEventListener('click', function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            closeEffortContextMenu(state);
-            activateNativeRow(boundEntry.el, boundBtn, popoverEl, false);
-          });
-          boundBtn.addEventListener('contextmenu', function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-            renderInspector({ elMeta: boundElem, modelEntry: boundEntry });
-            openEffortContextMenu(ev, boundEntry, boundBtn, popoverEl, rootEl, lang, state);
-          });
-        }
-      })(elem, entry, cellBtn);
-
-      gridEl.appendChild(cellBtn);
+      if (elem.row > initialMaxRow) continue;
+      initialTarget.appendChild(
+        buildCellElement(
+          elem,
+          elementMap[elem.z] || null,
+          orchestratorByZ[elem.z] || null,
+          lang,
+          elem.row > compactMaxRow
+        )
+      );
+    }
+    if (useInitialFrag) {
+      gridEl.appendChild(initialTarget);
     }
 
-    bodyEl.appendChild(gridEl);
+    // Event delegation on gridEl (zero per-tile closures)
+    function resolveCellFromEvent(ev) {
+      if (!ev || !ev.target) return null;
+      var rawTarget = ev.target;
+      var el = rawTarget.nodeType === 1 ? rawTarget : rawTarget.parentElement;
+      var cell = el && el.closest ? el.closest('.ag-pt-cell') : null;
+      if (!cell || !gridEl.contains(cell)) return null;
+      var zNum = parseInt(cell.getAttribute('data-ag-pt-z'), 10);
+      var elem = ELEMENTS_BY_Z[zNum] || null;
+      if (!elem) return null;
+      return {
+        cell: cell,
+        elem: elem,
+        entry: elementMap[zNum] || null
+      };
+    }
+
+    function handleTileInspect(ev) {
+      if (state.effortMenuOpen) return;
+      var info = resolveCellFromEvent(ev);
+      if (!info) return;
+      renderInspector({ elMeta: info.elem, modelEntry: info.entry });
+    }
+
+    gridEl.addEventListener('mouseover', handleTileInspect);
+    gridEl.addEventListener('mouseenter', handleTileInspect, true);
+    gridEl.addEventListener('focusin', handleTileInspect);
+    gridEl.addEventListener('focus', handleTileInspect, true);
+    gridEl.addEventListener('click', function (ev) {
+      var info = resolveCellFromEvent(ev);
+      if (!info || !info.entry) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeEffortContextMenu(state);
+      activateNativeRow(info.entry.el, info.cell, popoverEl, false);
+    });
+    gridEl.addEventListener('contextmenu', function (ev) {
+      var info = resolveCellFromEvent(ev);
+      if (!info || !info.entry) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      renderInspector({ elMeta: info.elem, modelEntry: info.entry });
+      openEffortContextMenu(ev, info.entry, info.cell, popoverEl, rootEl, lang, state);
+    });
+
+    tableRow.appendChild(periodAxisEl);
+    tableRow.appendChild(gridEl);
+    tableFrame.appendChild(groupAxisEl);
+    tableFrame.appendChild(tableRow);
+    bodyEl.appendChild(tableFrame);
 
     // 3. Orchestrator & Other Models Dock
     if (dockModels.length > 0) {
@@ -2021,6 +3431,7 @@
         var chip = createEl('button', 'ag-pt-dock-chip');
         chip.type = 'button';
         chip.setAttribute('data-ag-pt-dock-idx', String(dIdx));
+        chip.setAttribute('data-ag-pt-family', dEntry.parsed.family || 'other');
         if (dEntry.isActive) chip.classList.add('is-active');
         if (dEntry.parsed.isOrchestrator) chip.classList.add('is-orchestrator');
         if (dEntry.isDisabled) chip.disabled = true;
@@ -2048,7 +3459,7 @@
         if (dEntry.isActive) {
           chip.appendChild(createEl('span', 'ag-pt-dock-status', '✓'));
         } else if (dEntry.hasSubmenu) {
-          chip.appendChild(createEl('span', 'ag-pt-dock-status', '›'));
+          chip.appendChild(createEl('span', 'ag-pt-dock-status ag-pt-dock-status--menu', '⋯'));
         }
 
         (function (boundDockEntry, boundChip) {
@@ -2087,19 +3498,65 @@
 
     rootEl.appendChild(bodyEl);
 
-    // Wire Header Segmented Toggles
+    // Wire Header Segmented Toggles (in-place DOM state updates, zero rebuild)
+    var listAncestors = [];
+
     function switchView(nextMode) {
       closeEffortContextMenu(state);
+      if (state.viewMode === nextMode) return;
       state.viewMode = nextMode;
       writeStorage(STORAGE_VIEW_KEY, nextMode);
-      enhancePopover(popoverEl, classifiedRows, state);
+
+      popoverEl.setAttribute('data-ag-pt-mode', nextMode);
+      for (var a = 0; a < ancestors.length; a++) {
+        ancestors[a].el.setAttribute('data-ag-pt-mode', nextMode);
+      }
+      for (var la = 0; la < listAncestors.length; la++) {
+        listAncestors[la].setAttribute('data-ag-pt-mode', nextMode);
+      }
+
+      if (nextMode === 'list') {
+        scaleGroup.setAttribute('data-ag-pt-hidden', '1');
+        btnPeriodic.classList.remove('is-active');
+        btnList.classList.add('is-active');
+      } else {
+        scaleGroup.removeAttribute('data-ag-pt-hidden');
+        btnPeriodic.classList.add('is-active');
+        btnList.classList.remove('is-active');
+        if (state.scaleMode === 'full' && !fullGridMounted) {
+          ensureFullAxes();
+          appendExtendedTilesToGrid(gridEl, initialMaxRow, compactMaxRow, elementMap, orchestratorByZ, lang, t);
+          fullGridMounted = true;
+        }
+      }
+      clampPopoverToViewport(clampTargetEl);
     }
 
     function switchScale(nextScale) {
       closeEffortContextMenu(state);
+      if (state.scaleMode === nextScale) return;
       state.scaleMode = nextScale;
       writeStorage(STORAGE_SCALE_KEY, nextScale);
-      enhancePopover(popoverEl, classifiedRows, state);
+
+      if (nextScale === 'full' && !fullGridMounted) {
+        ensureFullAxes();
+        appendExtendedTilesToGrid(gridEl, initialMaxRow, compactMaxRow, elementMap, orchestratorByZ, lang, t);
+        fullGridMounted = true;
+      }
+
+      var nextMaxRow = computeEffectiveMaxRow(nextScale, elementMap);
+      popoverEl.setAttribute('data-ag-pt-scale', nextScale);
+      gridEl.setAttribute('data-ag-pt-scale', nextScale);
+      gridEl.setAttribute('data-ag-pt-max-row', String(nextMaxRow));
+
+      if (nextScale === 'compact') {
+        btnCompact.classList.add('is-active');
+        btnFull.classList.remove('is-active');
+      } else {
+        btnCompact.classList.remove('is-active');
+        btnFull.classList.add('is-active');
+      }
+      clampPopoverToViewport(clampTargetEl);
     }
 
     btnCompact.addEventListener('click', function (ev) {
@@ -2152,12 +3609,13 @@
     while (listAnc && listAnc !== popoverEl && listAnc.nodeType === 1 && listDepth < 5) {
       listAnc.setAttribute('data-ag-pt-list-parent', '1');
       listAnc.setAttribute('data-ag-pt-mode', viewMode);
+      listAncestors.push(listAnc);
       listAnc = listAnc.parentElement;
       listDepth++;
     }
     insertParent.insertBefore(rootEl, firstRowEl);
 
-    clampPopoverToViewport(popoverEl);
+    clampPopoverToViewport(clampTargetEl);
   }
 
   function startRuntime() {
@@ -2172,7 +3630,7 @@
 
     var state = {
       viewMode: readStorage(STORAGE_VIEW_KEY, 'periodic') === 'list' ? 'list' : 'periodic',
-      scaleMode: readStorage(STORAGE_SCALE_KEY, 'full') === 'compact' ? 'compact' : 'full',
+      scaleMode: readStorage(STORAGE_SCALE_KEY, 'compact') === 'full' ? 'full' : 'compact',
       effortMenuOpen: false,
       effortPopoverEl: null,
       pointerDownInPlugin: false,
@@ -2391,6 +3849,22 @@
           '[data-ag-pt-host], [data-ag-pt-shell], [data-ag-pt-popper], [data-ag-pt-clamp-target], [data-ag-pt-list-parent]'
         );
         for (var h = 0; h < hosts.length; h++) {
+          if (hosts[h]._agPtClampRaf && typeof cancelAnimationFrame === 'function') {
+            try {
+              cancelAnimationFrame(hosts[h]._agPtClampRaf);
+            } catch (eClamp) {}
+            hosts[h]._agPtClampRaf = null;
+          }
+          if (hosts[h]._agPtClampTimer) {
+            clearTimeout(hosts[h]._agPtClampTimer);
+            hosts[h]._agPtClampTimer = null;
+          }
+          if (hosts[h]._agPtProbeTimers) {
+            for (var hpt = 0; hpt < hosts[h]._agPtProbeTimers.length; hpt++) {
+              clearTimeout(hosts[h]._agPtProbeTimers[hpt]);
+            }
+            hosts[h]._agPtProbeTimers = null;
+          }
           hosts[h].removeAttribute('data-ag-pt-host');
           hosts[h].removeAttribute('data-ag-pt-shell');
           hosts[h].removeAttribute('data-ag-pt-popper');
@@ -2398,8 +3872,11 @@
           hosts[h].removeAttribute('data-ag-pt-list-parent');
           hosts[h].removeAttribute('data-ag-pt-mode');
           hosts[h].removeAttribute('data-ag-pt-scale');
+          hosts[h].style.removeProperty('translate');
           hosts[h].style.removeProperty('--ag-pt-shift-x');
           hosts[h].style.removeProperty('--ag-pt-shift-y');
+          hosts[h]._agPtShiftX = 0;
+          hosts[h]._agPtShiftY = 0;
         }
 
         var rows = doc.querySelectorAll('[data-ag-pt-native-row]');
@@ -2447,7 +3924,14 @@
       ELEMENTS: ELEMENTS,
       ELEMENTS_BY_Z: ELEMENTS_BY_Z,
       CATEGORY_META: CATEGORY_META,
+      getElectronShells: getElectronShells,
+      formatAtomicMass: formatAtomicMass,
       formatTileEffort: formatTileEffort,
+      formatEffortSubscript: formatEffortSubscript,
+      extractEffortFromFragment: extractEffortFromFragment,
+      extractOffloadModelsFromText: extractOffloadModelsFromText,
+      extractOffloadFromReactFiber: extractOffloadFromReactFiber,
+      getNonElementWatermarkText: getNonElementWatermarkText,
       parseModelRowText: parseModelRowText,
       matchElementFromName: matchElementFromName,
       findModelSelectorPopovers: findModelSelectorPopovers,

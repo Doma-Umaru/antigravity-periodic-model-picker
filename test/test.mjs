@@ -447,6 +447,35 @@ test('118-element IUPAC dataset integrity and center cavity clearance', () => {
     const coordKey = `${el.row}:${el.col}`;
     assert.ok(!seenCoords.has(coordKey), `Overlapping coordinate ${coordKey} at z=${el.z}`);
     seenCoords.add(coordKey);
+
+    const shells = api.getElectronShells(el.z);
+    assert.ok(Array.isArray(shells) && shells.length >= 1, `Missing electron shells for z=${el.z}`);
+    const totalElectrons = shells.reduce((acc, c) => acc + c, 0);
+    assert.equal(totalElectrons, el.z, `Electron shell sum mismatch for z=${el.z}: ${shells.join('-')}`);
+  }
+
+  assert.deepEqual(Array.from(api.getElectronShells(1)), [1]);
+  assert.deepEqual(Array.from(api.getElectronShells(6)), [2, 4]);
+  assert.deepEqual(Array.from(api.getElectronShells(10)), [2, 8]);
+  assert.deepEqual(Array.from(api.getElectronShells(29)), [2, 8, 18, 1]);
+  assert.deepEqual(Array.from(api.getElectronShells(79)), [2, 8, 18, 32, 18, 1]);
+  assert.deepEqual(Array.from(api.getElectronShells(118)), [2, 8, 18, 32, 32, 18, 8]);
+
+  // Verify 5-sig-fig atomic mass formatting across all 118 elements
+  assert.equal(api.formatAtomicMass('1.008'), '1.0080');
+  assert.equal(api.formatAtomicMass('4.0026'), '4.0026');
+  assert.equal(api.formatAtomicMass('20.180'), '20.180');
+  assert.equal(api.formatAtomicMass('65.38'), '65.380');
+  assert.equal(api.formatAtomicMass('207.2'), '207.20');
+  assert.equal(api.formatAtomicMass('294'), '[294]');
+  for (const el of ELEMENTS) {
+    const formatted = api.formatAtomicMass(el.mass);
+    if (/^\d+$/.test(String(el.mass).trim())) {
+      assert.equal(formatted, `[${el.mass}]`, `Radioactive element z=${el.z} should format as [massNumber]`);
+    } else {
+      assert.match(formatted, /^\d+\.\d+$/, `Measured element z=${el.z} should stay decimal without scientific notation`);
+      assert.equal(formatted.replace('.', '').length, 5, `Measured element z=${el.z} (${formatted}) must have 5 significant figures`);
+    }
   }
 });
 
@@ -502,6 +531,37 @@ test('Model row parser and element matcher covers screenshot rows, aliases, and 
   assert.equal(parseModelRowText('GPT-5.4 High')?.family, 'gpt');
   assert.equal(parseModelRowText('Gemini 3 Pro (High)')?.element, null);
   assert.equal(parseModelRowText('Gemini 3 Flash')?.element, null);
+
+  // Effort subscripts
+  assert.equal(api.formatEffortSubscript('最低'), 'm');
+  assert.equal(api.formatEffortSubscript('Minimal'), 'm');
+  assert.equal(api.formatEffortSubscript('低'), 'L');
+  assert.equal(api.formatEffortSubscript('Low'), 'L');
+  assert.equal(api.formatEffortSubscript('中'), 'M');
+  assert.equal(api.formatEffortSubscript('Medium'), 'M');
+  assert.equal(api.formatEffortSubscript('高'), 'H');
+  assert.equal(api.formatEffortSubscript('High'), 'H');
+  assert.equal(api.formatEffortSubscript('超高'), 'X');
+  assert.equal(api.formatEffortSubscript('Extra High'), 'X');
+
+  // Offload dual-model parser (English tooltip, Chinese tooltip, explicit dual-model text)
+  const enOffload = api.extractOffloadModelsFromText(
+    'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen. Same Gemini 4 Neon-level quality, fewer tokens used.'
+  );
+  assert.equal(enOffload?.primaryRaw, 'Gemini 4 Neon');
+  assert.equal(enOffload?.secondaryRaw, 'Gemini 4 Hydrogen');
+
+  const zhOffload = api.extractOffloadModelsFromText(
+    '可将常规步骤分流至 Gemini 4 Hydrogen 执行的 Gemini 4 Neon 编排模型。保持 Gemini 4 Neon 同等质量，消耗更少 Token。'
+  );
+  assert.equal(zhOffload?.primaryRaw, 'Gemini 4 Neon');
+  assert.equal(zhOffload?.secondaryRaw, 'Gemini 4 Hydrogen');
+
+  const explicitOffload = api.extractOffloadModelsFromText(
+    'Orchestrator Claude Opus 5.5 High + Gemini 4 Hydrogen Medium'
+  );
+  assert.equal(explicitOffload?.primaryRaw, 'Claude Opus 5.5 High');
+  assert.equal(explicitOffload?.secondaryRaw, 'Gemini 4 Hydrogen Medium');
 });
 
 test('DOM integration: enhances model selector popover, forwards clicks, handles modes, ignores effort submenu, and cleans up', () => {
@@ -544,7 +604,29 @@ test('DOM integration: enhances model selector popover, forwards clicks, handles
   const neonRow = makeRow('Gemini 4 Neon 中 新', true);
   makeRow('Gemini 4 Carbon 中 新', true);
   makeRow('Gemini 4 Hydrogen 中 新', true);
-  makeRow('编排器 Gemini 4 Neon · 超高 新', false, true);
+  const orchRow = makeRow('编排器 Gemini 4 Neon · 超高 新', false, true);
+  // Attach an ⓘ info trigger on orchRow that mounts a native offload tooltip when hovered
+  const orchInfoBtn = doc.createElement('button');
+  orchInfoBtn.type = 'button';
+  orchInfoBtn.setAttribute('data-testid', 'info-trigger');
+  const orchInfoSvg = doc.createElement('svg');
+  orchInfoSvg.innerHTML = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
+  orchInfoBtn.appendChild(orchInfoSvg);
+  let orchTipEl = null;
+  orchInfoBtn.addEventListener('pointerenter', () => {
+    if (!orchTipEl) {
+      orchTipEl = doc.createElement('div');
+      orchTipEl.setAttribute('role', 'tooltip');
+      orchTipEl.textContent =
+        '可将常规步骤分流至 Gemini 4 Hydrogen 低 执行的 Gemini 4 Neon 超高 编排模型。保持 Gemini 4 Neon 同等质量，消耗更少 Token。';
+      doc.body.appendChild(orchTipEl);
+    }
+  });
+  orchInfoBtn.addEventListener('mouseleave', () => {
+    if (orchTipEl && orchTipEl.parentNode) orchTipEl.parentNode.removeChild(orchTipEl);
+    orchTipEl = null;
+  });
+  orchRow.appendChild(orchInfoBtn);
   makeRow('Claude Opus 5.5 中 新', true);
   makeRow('Claude Sonnet 5.5 中 新', true);
 
@@ -585,23 +667,110 @@ test('DOM integration: enhances model selector popover, forwards clicks, handles
   assert.equal(root.getAttribute('data-ag-plugin-ui'), '1');
   assert.equal(root.getAttribute('data-ag-no-i18n'), '1');
 
+  // Default scale must be 1-18 compact mode with only 18 initial cells mounted and 0 axis nodes
+  assert.equal(menu.getAttribute('data-ag-pt-scale'), 'compact');
+  assert.equal(menu.querySelectorAll('.ag-pt-cell').length, 18, 'Default 1-18 view should mount 18 cells initially');
+  assert.equal(menu.querySelectorAll('.ag-pt-axis-num').length, 0, 'Coordinate axes must remain lazily unmounted in initial 1-18 view');
+
+  // Inspector renders watermark and status badge directly above specimen (not inside .ag-pt-insp-top)
+  assert.ok(root.querySelector('.ag-pt-insp-watermark'), 'Inspector should render element watermark');
+  const activeLeftCol = root.querySelector('.ag-pt-insp-left');
+  assert.ok(activeLeftCol, 'Inspector should render .ag-pt-insp-left column');
+  assert.ok(activeLeftCol.children[0].classList.contains('ag-pt-badge--status'), 'Status badge must be first child above specimen');
+  assert.ok(activeLeftCol.children[1].classList.contains('ag-pt-insp-specimen'), 'Specimen must be second child below status badge');
+  const activeSpecChildren = activeLeftCol.children[1].children;
+  assert.ok(activeSpecChildren[2].classList.contains('ag-pt-insp-name'));
+  assert.ok(activeSpecChildren[3].classList.contains('ag-pt-insp-mass'));
+  assert.equal(activeSpecChildren[3].textContent, '20.180', 'Default Neon specimen must show 5-sig-fig mass right below name');
+  assert.equal(root.querySelector('.ag-pt-insp-top .ag-pt-badge--status'), null, 'Status badge must be removed from .ag-pt-insp-top');
+
   // Footer untouched
   assert.equal(usageBtn.hasAttribute('data-ag-pt-native-row'), false);
   assert.equal(upgradeBtn.hasAttribute('data-ag-pt-native-row'), false);
   assert.equal(header.getAttribute('data-ag-pt-native-header'), '1');
 
-  // Verify exactly 3 unlocked element tiles (H=1, C=6, Ne=10) and 3 dock chips
+  // Verify exactly 3 unlocked element tiles (H=1, C=6, Ne=10), 0 spans inside cells, and DIV tags on locked tiles
   const unlockedTiles = root.querySelectorAll('[data-ag-pt-unlocked="1"]');
   assert.equal(unlockedTiles.length, 3);
   const syms = unlockedTiles.map((t) => t.getAttribute('data-ag-pt-sym'));
   assert.deepEqual(syms, ['H', 'C', 'Ne']);
+  for (const tile of unlockedTiles) {
+    assert.equal(tile.tagName, 'BUTTON');
+    assert.equal(tile.querySelectorAll('span').length, 0, 'Tile internals must avoid <span> to skip theme-patch overrides');
+  }
+  const heTile = root.querySelector('[data-ag-pt-z="2"]');
+  assert.ok(heTile);
+  assert.equal(heTile.tagName, 'DIV', 'Locked tiles should use light <div> instead of <button>');
+  assert.equal(heTile.querySelectorAll('span').length, 0);
+  // Delegated hover on locked tile updates inspector and renders Helium Bohr atom SVG with nucleus symbol + locked badge above specimen
+  heTile.dispatchEvent({ type: 'mouseenter' });
+  assert.ok(root.querySelector('.ag-pt-insp-model').textContent.includes('氦'));
+  const heLeftCol = root.querySelector('.ag-pt-insp-left');
+  assert.ok(heLeftCol && heLeftCol.children[0].classList.contains('ag-pt-badge--locked'));
+  assert.ok(heLeftCol.children[1].classList.contains('ag-pt-insp-specimen'));
+  assert.equal(root.querySelector('.ag-pt-insp-specimen .ag-pt-insp-mass').textContent, '4.0026');
+  assert.equal(root.querySelector('.ag-pt-insp-top .ag-pt-badge--status'), null);
+  const heAtomWrap = root.querySelector('.ag-pt-insp-watermark--atom');
+  const heAtom = root.querySelector('.ag-pt-insp-watermark svg.ag-pt-atom-svg');
+  assert.ok(heAtomWrap && heAtom, 'He inspector should render Bohr atom SVG');
+  assert.equal(heAtom.getAttribute('data-ag-pt-atom-kind'), 'bohr');
+  assert.equal(heAtom.getAttribute('data-ag-pt-shells'), '2');
+  assert.equal(heAtom.getAttribute('data-ag-pt-nucleus-sym'), 'He');
+  assert.equal(heAtom.querySelector('.ag-pt-atom-nuc-sym').textContent, 'He');
 
   const dockChips = root.querySelectorAll('.ag-pt-dock-chip');
   assert.equal(dockChips.length, 3);
+  assert.deepEqual(
+    dockChips.map((c) => c.getAttribute('data-ag-pt-family')),
+    ['orchestrator', 'claude', 'claude'],
+    'Dock chips must expose model family attributes for brand accents'
+  );
+  // Hovering Orchestrator chip probes native tooltip and renders dual-model formula watermark (Ne_X+H_L)
+  dockChips[0].dispatchEvent({ type: 'mouseenter' });
+  const orchFormulaWm = root.querySelector('.ag-pt-insp-watermark--formula');
+  assert.ok(orchFormulaWm, 'Orchestrator inspector should render chemical-formula watermark');
+  assert.equal(orchFormulaWm.getAttribute('data-ag-pt-formula'), 'Ne_X+H_L');
+  assert.deepEqual(
+    orchFormulaWm.querySelectorAll('.ag-pt-wm-sym').map((s) => s.textContent),
+    ['Ne', 'H']
+  );
+  assert.deepEqual(
+    orchFormulaWm.querySelectorAll('.ag-pt-wm-sub').map((s) => s.textContent),
+    ['X', 'L']
+  );
+  assert.equal(orchFormulaWm.querySelector('.ag-pt-wm-plus').textContent, '+');
+  assert.equal(orchTipEl, null, 'Probed native offload tooltip must be dismissed cleanly after harvest');
+  assert.equal(root.querySelector('.ag-pt-insp-watermark svg.ag-pt-atom-svg'), null);
 
-  // Clicking Ne tile forwards click to native Gemini 4 Neon row and activates proxy rect
+  // Hovering standalone Claude Opus / Sonnet chips renders model name without "Claude " prefix in bottom-right
+  dockChips[1].dispatchEvent({ type: 'mouseenter' });
+  const claudeLeftCol = root.querySelector('.ag-pt-insp-left');
+  assert.ok(claudeLeftCol && claudeLeftCol.children[0].classList.contains('ag-pt-badge--unlocked'));
+  assert.equal(root.querySelector('.ag-pt-insp-specimen .ag-pt-insp-mass'), null, 'Non-element Claude specimen must not show atomic mass');
+  assert.equal(root.querySelector('.ag-pt-insp-top .ag-pt-badge--status'), null);
+  const claudeTextWm = root.querySelector('.ag-pt-insp-watermark--text');
+  assert.ok(claudeTextWm, 'Non-element Claude inspector should render stripped model name watermark');
+  assert.equal(claudeTextWm.textContent, 'Opus 5.5');
+  assert.equal(root.querySelector('.ag-pt-insp-watermark svg.ag-pt-atom-svg'), null);
+  dockChips[2].dispatchEvent({ type: 'mouseenter' });
+  assert.equal(root.querySelector('.ag-pt-insp-watermark--text').textContent, 'Sonnet 5.5');
+
+  // Clicking Ne tile forwards click via gridEl delegation to native Gemini 4 Neon row and activates proxy rect
+  const hTile = root.querySelector('[data-ag-pt-z="1"]');
+  assert.ok(hTile);
+  hTile.dispatchEvent({ type: 'mouseenter' });
+  assert.equal(root.querySelector('.ag-pt-insp-specimen .ag-pt-insp-mass').textContent, '1.0080');
   const neTile = root.querySelector('[data-ag-pt-z="10"]');
   assert.ok(neTile);
+  neTile.dispatchEvent({ type: 'mouseenter' });
+  const neAtomWrap = root.querySelector('.ag-pt-insp-watermark--atom');
+  const neAtom = root.querySelector('.ag-pt-insp-watermark svg.ag-pt-atom-svg');
+  assert.ok(neAtomWrap.classList.contains('is-unlocked'));
+  assert.equal(neAtom.getAttribute('data-ag-pt-atom-kind'), 'bohr');
+  assert.equal(neAtom.getAttribute('data-ag-pt-shells'), '2-8');
+  assert.equal(neAtom.getAttribute('data-ag-pt-nucleus-sym'), 'Ne');
+  assert.equal(neAtom.querySelector('.ag-pt-atom-nuc-sym').textContent, 'Ne');
+  assert.equal(root.querySelectorAll('.ag-pt-insp-hint kbd.ag-pt-kbd').length, 2, 'Submenu-capable element should render 2 <kbd> keycaps');
   neTile._rect = { left: 420, top: 180, width: 34, height: 38, right: 454, bottom: 218 };
   menu._rect = { left: 100, top: 100, width: 680, height: 420, right: 780, bottom: 520 };
   neTile.click();
@@ -611,15 +780,32 @@ test('DOM integration: enhances model selector popover, forwards clicks, handles
   assert.equal(neonRow.getAttribute('data-ag-pt-proxy-active'), '1');
   assert.equal(neonRow.style.getPropertyValue('--ag-pt-proxy-left'), '320px');
 
-  // Switch to list mode and back, and compact mode
+  // Switch to list mode and back IN-PLACE without rebuilding .ag-pt-root
   menu.querySelector('[data-ag-pt-action="view-list"]').click();
   assert.equal(menu.getAttribute('data-ag-pt-mode'), 'list');
+  assert.equal(menu.querySelector('.ag-pt-root'), root, 'view-list must mutate in-place');
   menu.querySelector('[data-ag-pt-action="view-periodic"]').click();
   assert.equal(menu.getAttribute('data-ag-pt-mode'), 'periodic');
+  assert.equal(menu.querySelector('.ag-pt-root'), root, 'view-periodic must mutate in-place');
 
+  // Switch to full 1-118 mode IN-PLACE: mounts remaining 100 cached extended cells (.ag-pt-ext)
+  menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+  assert.equal(menu.getAttribute('data-ag-pt-scale'), 'full');
+  assert.equal(menu.querySelector('.ag-pt-root'), root, 'scale-full must mutate in-place without rebuilding rootEl');
+  const fullCells = menu.querySelectorAll('.ag-pt-cell');
+  assert.equal(fullCells.length, 118, 'Full 1-118 view should display all 118 elements');
+  assert.equal(menu.querySelectorAll('.ag-pt-cell.ag-pt-ext').length, 100, 'Rows 4-10 must be tagged .ag-pt-ext');
+  assert.equal(menu.querySelectorAll('.ag-pt-group-axis .ag-pt-axis-num').length, 18, 'Group axis must mount 1..18 in full view');
+  assert.equal(menu.querySelectorAll('.ag-pt-period-axis .ag-pt-axis-num').length, 7, 'Period axis must mount 1..7 in full view');
+
+  // Switch back to 1-18 compact IN-PLACE: retains cached extended DOM nodes (hidden by CSS) for zero-work re-toggle
   menu.querySelector('[data-ag-pt-action="scale-compact"]').click();
   assert.equal(menu.getAttribute('data-ag-pt-scale'), 'compact');
-  assert.equal(menu.querySelectorAll('.ag-pt-cell').length, 18, 'Compact 1-18 shows 18 elements when max unlocked z <= 18');
+  assert.equal(menu.querySelector('.ag-pt-root'), root, 'scale-compact must mutate in-place');
+  assert.equal(menu.querySelector('.ag-pt-grid').getAttribute('data-ag-pt-max-row'), '3');
+  assert.equal(menu.querySelectorAll('.ag-pt-cell').length, 118, 'Cached extended nodes stay mounted and hidden via CSS');
+  menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+  assert.equal(menu.querySelectorAll('.ag-pt-cell').length, 118, 'Re-expanding must reuse existing nodes without duplicates');
 
   // Duplicate element model preserves secondary variant in dock + heavy element auto-expands compact mode
   makeRow('Gemini 4.5 Neon', true);
@@ -627,12 +813,33 @@ test('DOM integration: enhances model selector popover, forwards clicks, handles
   const found2 = api.findModelSelectorPopovers(doc);
   api.enhancePopover(menu, found2[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
   assert.equal(menu.querySelectorAll('.ag-pt-dock-chip').length, 4, 'Duplicate Neon row preserved in dock');
-  assert.ok(menu.querySelector('[data-ag-pt-z="79"]'), 'Compact mode auto-expands up to Period 6 so Gold (z=79) stays visible');
+  const goldCell = menu.querySelector('[data-ag-pt-z="79"]');
+  assert.ok(goldCell, 'Compact mode auto-expands up to Period 6 so Gold (z=79) stays visible');
+  assert.equal(goldCell.classList.contains('ag-pt-ext'), false, 'Heavy unlocked Gold cell must not be hidden by .ag-pt-ext');
 
-  // Cleanup removes all plugin nodes and attributes
+  // Verify Claude + Element Orchestrator renders Opus_H+H_M formula
+  const orchOpusRow = makeRow('Orchestrator Claude Opus 5.5 High + Gemini 4 Hydrogen Medium', false, false);
+  api.enhancePopover(menu, api.findModelSelectorPopovers(doc)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  const opusOrchChip = menu.querySelectorAll('.ag-pt-dock-chip')[1];
+  opusOrchChip.dispatchEvent({ type: 'mouseenter' });
+  const opusFormula = menu.querySelector('.ag-pt-insp-watermark--formula');
+  assert.equal(opusFormula.getAttribute('data-ag-pt-formula'), 'Opus_H+H_M');
+  assert.deepEqual(
+    opusFormula.querySelectorAll('.ag-pt-wm-sym').map((s) => s.textContent),
+    ['Opus', 'H']
+  );
+  assert.deepEqual(
+    opusFormula.querySelectorAll('.ag-pt-wm-sub').map((s) => s.textContent),
+    ['H', 'M']
+  );
+  orchOpusRow.parentNode.removeChild(orchOpusRow);
+
+  // Cleanup removes all plugin nodes, attributes, and inline translate
+  menu.style.setProperty('translate', '-12px 0px');
   cleanup();
   assert.equal(menu.querySelector('.ag-pt-root'), null);
   assert.equal(menu.hasAttribute('data-ag-pt-host'), false);
+  assert.equal(menu.style.getPropertyValue('translate'), '');
   assert.equal(neonRow.hasAttribute('data-ag-pt-native-row'), false);
   assert.equal(header.hasAttribute('data-ag-pt-native-header'), false);
   assert.equal(sandbox.__ag_periodic_picker_cleanup, undefined);
@@ -771,14 +978,14 @@ test('Regression: nested outer popover shell + popper wrapper marking, mode sync
   assert.equal(portalRoot.hasAttribute('data-ag-pt-clamp-target'), false);
   assert.equal(portalRoot.hasAttribute('data-ag-pt-mode'), false);
 
-  // Shell & Popper & Host attributes set & synced; ONLY innerMenu gets clamp-target
+  // Shell & Popper & Host attributes set & synced; outermost inner shell gets clamp-target so footer moves with table
   assert.equal(innerMenu.getAttribute('data-ag-pt-host'), '1');
   assert.equal(innerMenu.getAttribute('data-ag-pt-mode'), 'periodic');
-  assert.equal(innerMenu.getAttribute('data-ag-pt-clamp-target'), '1');
+  assert.equal(innerMenu.hasAttribute('data-ag-pt-clamp-target'), false);
 
   assert.equal(shell.getAttribute('data-ag-pt-shell'), '1');
   assert.equal(shell.getAttribute('data-ag-pt-mode'), 'periodic');
-  assert.equal(shell.hasAttribute('data-ag-pt-clamp-target'), false);
+  assert.equal(shell.getAttribute('data-ag-pt-clamp-target'), '1');
 
   assert.equal(popper.getAttribute('data-ag-pt-popper'), '1');
   assert.equal(popper.getAttribute('data-ag-pt-mode'), 'periodic');
@@ -993,6 +1200,11 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   const effortButtons = effortMenu.querySelectorAll('.ag-pt-effort-item');
   assert.equal(effortButtons.length, 5, 'Should render all 5 harvested effort options');
   assert.equal(effortButtons[2].classList.contains('is-active'), true, 'Current effort (中) should be marked active');
+  assert.deepEqual(
+    effortButtons.map((btn) => btn.querySelectorAll('.ag-pt-effort-bar.is-on').length),
+    [1, 1, 2, 3, 4],
+    'Effort options must display intensity meter bars matching 最低/低/中/高/超高'
+  );
 
   // Verify hover/pointermove inside effortMenu or root while effortMenuOpen does NOT bubble to menu
   let leakedMoveToMenu = 0;
@@ -1199,7 +1411,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.4.0');
+    assert.equal(statusOut.version, '1.5.0');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
@@ -1221,4 +1433,282 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Regression: Orchestrator secondary-model harvesting via wrapped info SVG, row tooltip, React Fiber JSX/props, and secondary-only text', () => {
+  const { doc } = createDomMock();
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {}
+    }
+  });
+
+  // 1. Secondary-only phrasing support in extractOffloadModelsFromText
+  assert.deepEqual(
+    { ...api.extractOffloadModelsFromText('May offload routine steps to Gemini 4 Hydrogen.') },
+    { primaryRaw: '', secondaryRaw: 'Gemini 4 Hydrogen' }
+  );
+  assert.deepEqual(
+    { ...api.extractOffloadModelsFromText('可将常规步骤分流至 Gemini 4 Hydrogen 执行') },
+    { primaryRaw: '', secondaryRaw: 'Gemini 4 Hydrogen' }
+  );
+
+  // 2. Wrapped ⓘ SVG inside a plain <div> inside <button role="menuitem"> must resolve infoTriggerEl (not null / not rowEl)
+  const menu1 = doc.createElement('div');
+  menu1.setAttribute('role', 'menu');
+  const wrappedOrch = doc.createElement('button');
+  wrappedOrch.setAttribute('role', 'menuitem');
+  wrappedOrch.textContent = '编排器 Gemini 4 Neon · 超高 新';
+  const infoDiv = doc.createElement('div');
+  const infoSvg = doc.createElement('svg');
+  infoSvg.innerHTML = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>';
+  infoDiv.appendChild(infoSvg);
+  let tip1 = null;
+  infoDiv.addEventListener('pointerenter', () => {
+    if (!tip1) {
+      tip1 = doc.createElement('div');
+      tip1.setAttribute('role', 'tooltip');
+      tip1.textContent = 'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen. Same Gemini 4 Neon-level quality, fewer tokens used.';
+      doc.body.appendChild(tip1);
+    }
+  });
+  infoDiv.addEventListener('mouseleave', () => {
+    if (tip1 && tip1.parentNode) tip1.parentNode.removeChild(tip1);
+    tip1 = null;
+  });
+  wrappedOrch.appendChild(infoDiv);
+  const helperRow1 = doc.createElement('button');
+  helperRow1.setAttribute('role', 'menuitem');
+  helperRow1.textContent = 'Gemini 4 Carbon';
+  menu1.appendChild(wrappedOrch);
+  menu1.appendChild(helperRow1);
+  const wrap1 = doc.createElement('div');
+  wrap1.appendChild(menu1);
+  doc.body.appendChild(wrap1);
+
+  api.enhancePopover(menu1, api.findModelSelectorPopovers(wrap1)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menu1.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  const formula1 = menu1.querySelector('.ag-pt-insp-watermark--formula');
+  assert.ok(formula1);
+  assert.equal(formula1.getAttribute('data-ag-pt-formula'), 'Ne_X+H', 'Wrapped <div> around info SVG must still trigger hover probe');
+  assert.equal(tip1, null);
+
+  // 3. Orchestrator row with NO ⓘ SVG & hasSubmenu=false falls back to hovering rowEl itself
+  const menu2 = doc.createElement('div');
+  menu2.setAttribute('role', 'menu');
+  const rowHoverOrch = doc.createElement('button');
+  rowHoverOrch.setAttribute('role', 'menuitem');
+  rowHoverOrch.textContent = '编排器 Gemini 4 Carbon · 高';
+  let tip2 = null;
+  rowHoverOrch.addEventListener('pointerover', () => {
+    if (!tip2) {
+      tip2 = doc.createElement('div');
+      tip2.setAttribute('role', 'tooltip');
+      tip2.textContent = 'May offload routine steps to Gemini 4 Hydrogen.';
+      doc.body.appendChild(tip2);
+    }
+  });
+  rowHoverOrch.addEventListener('mouseleave', () => {
+    if (tip2 && tip2.parentNode) tip2.parentNode.removeChild(tip2);
+    tip2 = null;
+  });
+  const helperRow2 = doc.createElement('button');
+  helperRow2.setAttribute('role', 'menuitem');
+  helperRow2.textContent = 'Gemini 4 Argon';
+  menu2.appendChild(rowHoverOrch);
+  menu2.appendChild(helperRow2);
+  const wrap2 = doc.createElement('div');
+  wrap2.appendChild(menu2);
+  doc.body.appendChild(wrap2);
+
+  api.enhancePopover(menu2, api.findModelSelectorPopovers(wrap2)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menu2.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(menu2.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'), 'C_H+H');
+  assert.equal(tip2, null);
+
+  // 4. Synchronous React Fiber JSX-split tooltip harvest (0ms, zero hover events needed)
+  const menu3 = doc.createElement('div');
+  menu3.setAttribute('role', 'menu');
+  const fiberOrch = doc.createElement('button');
+  fiberOrch.setAttribute('role', 'menuitem');
+  fiberOrch.textContent = '编排器 Gemini 4 Neon · 超高';
+  const fiberAnchor = doc.createElement('span');
+  fiberAnchor.__reactFiber$test = {
+    stateNode: fiberOrch,
+    memoizedProps: {},
+    return: {
+      memoizedProps: {
+        children: [
+          'Gemini 4 Neon that may offload routine steps to ',
+          { $$typeof: Symbol.for('react.element'), props: { children: 'Gemini 4 Carbon' } },
+          '.'
+        ]
+      },
+      return: { stateNode: menu3, memoizedProps: { shouldNotLeak: true } }
+    }
+  };
+  fiberOrch.appendChild(fiberAnchor);
+  const helperRow3 = doc.createElement('button');
+  helperRow3.setAttribute('role', 'menuitem');
+  helperRow3.textContent = 'Gemini 4 Silicon';
+  menu3.appendChild(fiberOrch);
+  menu3.appendChild(helperRow3);
+  const wrap3 = doc.createElement('div');
+  wrap3.appendChild(menu3);
+  doc.body.appendChild(wrap3);
+
+  api.enhancePopover(menu3, api.findModelSelectorPopovers(wrap3)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menu3.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(
+    menu3.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'),
+    'Ne_X+C',
+    'Synchronous React Fiber JSX-split harvest should immediately show Ne_X+C without hover probing'
+  );
+
+  // 5. Synchronous React Props structured offloadModel harvest (0ms)
+  const menu4 = doc.createElement('div');
+  menu4.setAttribute('role', 'menu');
+  const propsOrch = doc.createElement('button');
+  propsOrch.setAttribute('role', 'menuitem');
+  propsOrch.textContent = 'Orchestrator Claude Opus 5.5 · High';
+  propsOrch.__reactProps$test = {
+    model: {
+      offloadModel: 'MODEL_GEMINI_4_HYDROGEN'
+    }
+  };
+  const helperRow4 = doc.createElement('button');
+  helperRow4.setAttribute('role', 'menuitem');
+  helperRow4.textContent = 'Gemini 4 Argon';
+  menu4.appendChild(propsOrch);
+  menu4.appendChild(helperRow4);
+  const wrap4 = doc.createElement('div');
+  wrap4.appendChild(menu4);
+  doc.body.appendChild(wrap4);
+
+  api.enhancePopover(menu4, api.findModelSelectorPopovers(wrap4)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menu4.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(
+    menu4.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'),
+    'Opus_H+H',
+    'Structured __reactProps$ offloadModel must resolve secondary model synchronously'
+  );
+});
+
+test('Regression: Orchestrator secondary-model single-letter effort subscript across text, React Fiber, and unlocked fallback', () => {
+  const { doc } = createDomMock();
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {}
+    }
+  });
+
+  // 1. formatEffortSubscript & extractEffortFromFragment across enums, full-width parens, separators, and suffixes
+  assert.equal(api.formatEffortSubscript('THINKING_LEVEL_LOW'), 'L');
+  assert.equal(api.formatEffortSubscript('REASONING_EFFORT_EXTRA_HIGH'), 'X');
+  assert.equal(api.formatEffortSubscript('EFFORT_MEDIUM'), 'M');
+  assert.equal(api.formatEffortSubscript('Minimal thinking'), 'm');
+  assert.equal(api.formatEffortSubscript('中等'), 'M');
+  assert.equal(api.extractEffortFromFragment('Gemini 4 Carbon（中等）'), '中等');
+  assert.equal(api.extractEffortFromFragment('Gemini 4 Hydrogen - Low thinking.'), 'Low');
+  assert.equal(api.extractEffortFromFragment('Gemini 4 Hydrogen · 超高'), '超高');
+  assert.equal(api.extractEffortFromFragment('MODEL_GEMINI_4_HYDROGEN_THINKING_LEVEL_LOW'), 'LOW');
+  assert.equal(api.extractEffortFromFragment('Gemini 4 Hydrogen'), '');
+
+  // 2. React Fiber with BOTH plain offload tooltip text AND sibling offloadEffort (must NOT short-circuit before finding offloadEffort)
+  const menuA = doc.createElement('div');
+  menuA.setAttribute('role', 'menu');
+  const orchA = doc.createElement('button');
+  orchA.setAttribute('role', 'menuitem');
+  orchA.textContent = '编排器 Gemini 4 Neon · 超高';
+  const anchorA = doc.createElement('span');
+  anchorA.__reactFiber$test = {
+    stateNode: orchA,
+    memoizedProps: {
+      tooltipText: 'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen.'
+    },
+    sibling: {
+      memoizedProps: {
+        offloadEffort: 'THINKING_LEVEL_LOW'
+      }
+    }
+  };
+  orchA.appendChild(anchorA);
+  const helperA = doc.createElement('button');
+  helperA.setAttribute('role', 'menuitem');
+  helperA.textContent = 'Gemini 4 Argon';
+  menuA.appendChild(orchA);
+  menuA.appendChild(helperA);
+  const wrapA = doc.createElement('div');
+  wrapA.appendChild(menuA);
+  doc.body.appendChild(wrapA);
+
+  api.enhancePopover(menuA, api.findModelSelectorPopovers(wrapA)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menuA.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(
+    menuA.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'),
+    'Ne_X+H_L',
+    'Non-short-circuiting React Fiber scan must capture sibling offloadEffort when tooltip string omits effort'
+  );
+
+  // 3. React Fiber nested executionModel.modelOrAlias + reasoningEffort
+  const menuB = doc.createElement('div');
+  menuB.setAttribute('role', 'menu');
+  const orchB = doc.createElement('button');
+  orchB.setAttribute('role', 'menuitem');
+  orchB.textContent = '编排器 Gemini 4 Neon · 高';
+  orchB.__reactProps$test = {
+    model: { model: 'MODEL_GEMINI_4_NEON', thinkingLevel: 'THINKING_LEVEL_HIGH' },
+    executionModel: {
+      modelOrAlias: { model: 'MODEL_GEMINI_4_CARBON' },
+      reasoningEffort: 'REASONING_EFFORT_HIGH'
+    }
+  };
+  const helperB = doc.createElement('button');
+  helperB.setAttribute('role', 'menuitem');
+  helperB.textContent = 'Gemini 4 Argon';
+  menuB.appendChild(orchB);
+  menuB.appendChild(helperB);
+  const wrapB = doc.createElement('div');
+  wrapB.appendChild(menuB);
+  doc.body.appendChild(wrapB);
+
+  api.enhancePopover(menuB, api.findModelSelectorPopovers(wrapB)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menuB.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(
+    menuB.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'),
+    'Ne_H+C_H',
+    'Nested executionModel.modelOrAlias and reasoningEffort must render C_H subscript'
+  );
+
+  // 4. Unlocked-model fallback: plain tooltip text inherits secondary model current effort from popover list
+  const menuC = doc.createElement('div');
+  menuC.setAttribute('role', 'menu');
+  const orchC = doc.createElement('button');
+  orchC.setAttribute('role', 'menuitem');
+  orchC.textContent = 'Orchestrator Gemini 4 Neon · Extra High';
+  orchC.setAttribute('title', 'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen.');
+  const hydrogenRowC = doc.createElement('button');
+  hydrogenRowC.setAttribute('role', 'menuitem');
+  hydrogenRowC.textContent = 'Gemini 4 Hydrogen 中 新';
+  menuC.appendChild(orchC);
+  menuC.appendChild(hydrogenRowC);
+  const wrapC = doc.createElement('div');
+  wrapC.appendChild(menuC);
+  doc.body.appendChild(wrapC);
+
+  api.enhancePopover(menuC, api.findModelSelectorPopovers(wrapC)[0].rows, { viewMode: 'periodic', scaleMode: 'compact' });
+  menuC.querySelector('.ag-pt-dock-chip').dispatchEvent({ type: 'mouseenter' });
+  assert.equal(
+    menuC.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-formula'),
+    'Ne_X+H_M',
+    'When tooltip and Fiber omit secondary effort, must inherit effort from matching unlocked model row'
+  );
 });
