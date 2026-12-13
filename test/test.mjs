@@ -1200,11 +1200,16 @@ test('Right-click secondary effort menu: formats tile effort, harvests native su
   const effortButtons = effortMenu.querySelectorAll('.ag-pt-effort-item');
   assert.equal(effortButtons.length, 5, 'Should render all 5 harvested effort options');
   assert.equal(effortButtons[2].classList.contains('is-active'), true, 'Current effort (中) should be marked active');
+  assert.equal(effortMenu.querySelectorAll('.ag-pt-effort-bar').length, 0, 'Old signal-tower bars must be removed');
   assert.deepEqual(
-    effortButtons.map((btn) => btn.querySelectorAll('.ag-pt-effort-bar.is-on').length),
+    effortButtons.map((btn) => btn.querySelectorAll('.ag-pt-effort-pip.is-on').length),
     [1, 1, 2, 3, 4],
-    'Effort options must display intensity meter bars matching 最低/低/中/高/超高'
+    'Effort options must display 4 quantum orbital pips matching 最低/低/中/高/超高'
   );
+  for (const btn of effortButtons) {
+    assert.ok(btn.children[0].classList.contains('ag-pt-effort-item-main'), 'Label group must stay flush left');
+    assert.ok(btn.children[btn.children.length - 1].classList.contains('ag-pt-effort-pips'), 'Orbital pips must sit on the far right');
+  }
 
   // Verify hover/pointermove inside effortMenu or root while effortMenuOpen does NOT bubble to menu
   let leakedMoveToMenu = 0;
@@ -1411,7 +1416,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.5.0');
+    assert.equal(statusOut.version, '1.5.1');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
@@ -1711,4 +1716,266 @@ test('Regression: Orchestrator secondary-model single-letter effort subscript ac
     'Ne_X+H_M',
     'When tooltip and Fiber omit secondary effort, must inherit effort from matching unlocked model row'
   );
+});
+
+test('Regression: right-clicking Orchestrator harvests its model submenu without spawning a second Periodic Table and supports nested effort drill-down', () => {
+  const { doc } = createDomMock();
+  const observerInstances = [];
+  class MockMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.target = null;
+      observerInstances.push(this);
+    }
+    observe(target) {
+      this.target = target;
+    }
+    disconnect() {
+      this.target = null;
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    MutationObserver: MockMutationObserver,
+    requestAnimationFrame: (cb) => cb(),
+    cancelAnimationFrame: () => {},
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {}
+    }
+  });
+
+  function notifyDocAdded(node) {
+    for (const obs of observerInstances) {
+      if (obs.target && (obs.target === doc.body || obs.target === doc.documentElement)) {
+        obs.cb([{ type: 'childList', target: doc.body, addedNodes: [node], removedNodes: [] }]);
+      }
+    }
+  }
+
+  // Main model selector popover (3/118 unlocked)
+  const mainMenu = doc.createElement('div');
+  mainMenu.setAttribute('role', 'menu');
+  mainMenu._rect = { left: 200, top: 200, width: 690, height: 420, right: 890, bottom: 620 };
+
+  const makeMainRow = (label, checked = false) => {
+    const btn = doc.createElement('button');
+    btn.setAttribute('role', 'menuitem');
+    if (checked) btn.setAttribute('aria-checked', 'true');
+    btn.textContent = label;
+    mainMenu.appendChild(btn);
+    return btn;
+  };
+
+  makeMainRow('Gemini 4 Hydrogen 中 新', false);
+  makeMainRow('Gemini 4 Carbon 中 新', false);
+  makeMainRow('Gemini 4 Neon · 超高 新', false);
+  const orchRow = makeMainRow('编排器 Gemini 4 Neon · 超高 新', true);
+  orchRow.setAttribute('aria-haspopup', 'menu');
+  doc.body.appendChild(mainMenu);
+
+  const cleanup = api.startRuntime();
+  assert.equal(mainMenu.getAttribute('data-ag-pt-host'), '1');
+  assert.equal(doc.querySelectorAll('.ag-pt-root').length, 1);
+
+  // Hovering Orchestrator row mounts native Level 2 Orchestrator model submenu (NOT an effort-only submenu!)
+  let orchSubPopper = null;
+  let orchSubMenu = null;
+  let l3Popper = null;
+  let l3Menu = null;
+  const l3Clicked = [];
+
+  const subNeClicked = [];
+  orchRow.addEventListener('pointerenter', () => {
+    if (orchSubPopper && orchSubPopper.isConnected) return;
+    orchSubPopper = doc.createElement('div');
+    orchSubPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    orchSubMenu = doc.createElement('div');
+    orchSubMenu.setAttribute('role', 'menu');
+    orchSubMenu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+
+    const subC = doc.createElement('button');
+    subC.setAttribute('role', 'menuitem');
+    subC.setAttribute('aria-haspopup', 'menu');
+    subC.textContent = 'Gemini 4 Carbon 中 ›';
+    subC.addEventListener('pointerenter', () => {
+      if (l3Popper && l3Popper.isConnected) return;
+      l3Popper = doc.createElement('div');
+      l3Popper.setAttribute('data-radix-popper-content-wrapper', '');
+      l3Menu = doc.createElement('div');
+      l3Menu.setAttribute('role', 'menu');
+      l3Menu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      ['低', '中', '高', '超高'].forEach((lvl) => {
+        const eb = doc.createElement('button');
+        eb.setAttribute('role', 'menuitemradio');
+        if (lvl === '中') eb.setAttribute('aria-checked', 'true');
+        eb.textContent = lvl;
+        eb.addEventListener('click', () => l3Clicked.push(`C:${lvl}`));
+        l3Menu.appendChild(eb);
+      });
+      l3Popper.appendChild(l3Menu);
+      doc.body.appendChild(l3Popper);
+      notifyDocAdded(l3Popper);
+    });
+
+    const subNe = doc.createElement('button');
+    subNe.setAttribute('role', 'menuitem');
+    subNe.setAttribute('aria-checked', 'true');
+    subNe.setAttribute('aria-haspopup', 'menu');
+    subNe.textContent = 'Gemini 4 Neon 超高 ›';
+    subNe.addEventListener('pointerenter', () => {
+      if (l3Popper && l3Popper.isConnected) return;
+      l3Popper = doc.createElement('div');
+      l3Popper.setAttribute('data-radix-popper-content-wrapper', '');
+      l3Menu = doc.createElement('div');
+      l3Menu.setAttribute('role', 'menu');
+      l3Menu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      ['低', '中', '高', '超高'].forEach((lvl) => {
+        const eb = doc.createElement('button');
+        eb.setAttribute('role', 'menuitemradio');
+        if (lvl === '超高') eb.setAttribute('aria-checked', 'true');
+        eb.textContent = lvl;
+        eb.addEventListener('click', () => subNeClicked.push(`Ne:${lvl}`));
+        l3Menu.appendChild(eb);
+      });
+      l3Popper.appendChild(l3Menu);
+      doc.body.appendChild(l3Popper);
+      notifyDocAdded(l3Popper);
+    });
+
+    const subOpus = doc.createElement('button');
+    subOpus.setAttribute('role', 'menuitem');
+    subOpus.setAttribute('aria-haspopup', 'menu');
+    subOpus.textContent = 'Claude Opus 5.5 中 ›';
+
+    orchSubMenu.appendChild(subC);
+    orchSubMenu.appendChild(subNe);
+    orchSubMenu.appendChild(subOpus);
+    orchSubPopper.appendChild(orchSubMenu);
+    doc.body.appendChild(orchSubPopper);
+    // Simulate MutationObserver seeing the newly mounted Orchestrator submenu
+    notifyDocAdded(orchSubPopper);
+  });
+
+  const orchChip = mainMenu.querySelector('.ag-pt-dock-chip.is-orchestrator');
+  assert.ok(orchChip, 'Main popover should render Orchestrator dock chip');
+
+  orchChip.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 300,
+    clientY: 500,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+
+  // 1. Submenu must NOT be hijacked into a second Periodic Table
+  assert.ok(orchSubMenu, 'Native Orchestrator submenu should have been mounted');
+  assert.equal(orchSubMenu.hasAttribute('data-ag-pt-host'), false, 'Orchestrator submenu must NOT become a second Periodic Table host');
+  assert.equal(doc.querySelectorAll('[data-ag-pt-host="1"]').length, 1, 'Only main popover should carry data-ag-pt-host');
+  assert.equal(doc.querySelectorAll('.ag-pt-root').length, 1, 'Only one .ag-pt-root must exist');
+  assert.equal(orchSubMenu.getAttribute('data-ag-pt-native-sub'), '1', 'Native Orchestrator submenu must be hidden cleanly');
+
+  // 2. Custom context menu harvests the Orchestrator models cleanly as unified full-row buttons (including Claude brand SVG icon)
+  const ctxMenu = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(ctxMenu, 'Custom context menu should appear on right-click');
+  assert.equal(ctxMenu.getAttribute('data-ag-pt-menu-kind'), 'models');
+  assert.equal(ctxMenu.querySelector('.ag-pt-effort-sub').textContent, '编排模型');
+  const modelButtons = ctxMenu.querySelectorAll('[data-ag-pt-orch-model]');
+  assert.deepEqual(
+    modelButtons.map((b) => b.getAttribute('data-ag-pt-orch-model')),
+    ['Gemini 4 Carbon', 'Gemini 4 Neon', 'Claude Opus 5.5']
+  );
+  assert.ok(modelButtons[2].querySelector('svg.ag-pt-brand-svg'), 'Non-element Claude row in Orchestrator menu should render brand icon');
+  assert.equal(ctxMenu.querySelectorAll('.ag-pt-effort-drill-btn').length, 0, 'Unified row button replaces split drill button');
+
+  // Root pointer shield stops pointermove inside rootEl from bubbling to mainMenu while menu is open
+  let leakedMove = 0;
+  mainMenu.addEventListener('pointermove', () => {
+    leakedMove++;
+  });
+  const anyCell = mainMenu.querySelector('.ag-pt-cell');
+  anyCell.dispatchEvent({ type: 'pointermove', bubbles: true });
+  assert.equal(leakedMove, 0, 'Root pointer shield must keep Radix Level 2/3 alive across grid moves');
+
+  // 3. Clicking unified Gemini 4 Carbon row directly drills into 3rd-level effort options and forwards click
+  const drillC = ctxMenu.querySelector('[data-ag-pt-orch-model="Gemini 4 Carbon"]');
+  assert.equal(drillC.getAttribute('data-ag-pt-drill-model'), 'Gemini 4 Carbon');
+  drillC.click();
+
+  assert.equal(ctxMenu.getAttribute('data-ag-pt-menu-kind'), 'effort');
+  assert.ok(ctxMenu.querySelector('.ag-pt-effort-back'), '3rd-level effort view must include Back button');
+  const l3Labels = ctxMenu.querySelectorAll('.ag-pt-effort-item[data-ag-pt-effort-label]').map((b) =>
+    b.getAttribute('data-ag-pt-effort-label')
+  );
+  assert.deepEqual(l3Labels, ['低', '中', '高', '超高']);
+  ctxMenu.querySelector('[data-ag-pt-effort-label="高"]').click();
+  assert.deepEqual(l3Clicked, ['C:高'], 'Picking 3rd-level effort must click native High option');
+  assert.equal(doc.querySelector('.ag-pt-effort-menu'), null, 'Picking 3rd-level effort should dismiss context menu');
+
+  // Shield must be removed after closing so normal pointermove bubbles again
+  anyCell.dispatchEvent({ type: 'pointermove', bubbles: true });
+  assert.equal(leakedMove, 1, 'Root pointer shield must detach cleanly after closing effort menu');
+
+  // 4. Detached Level 2 & detached Level 3 auto-reconnect cleanly on Orchestrator drill-down & click
+  if (l3Popper && l3Popper.parentNode) l3Popper.parentNode.removeChild(l3Popper);
+  if (orchSubPopper && orchSubPopper.parentNode) orchSubPopper.parentNode.removeChild(orchSubPopper);
+  l3Popper = null;
+  orchSubPopper = null;
+
+  orchChip.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 300,
+    clientY: 500,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const ctxMenu2 = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(ctxMenu2);
+  // Simulate Radix closing & removing Level 2 while user moves cursor to click [▸]
+  if (orchSubPopper && orchSubPopper.parentNode) orchSubPopper.parentNode.removeChild(orchSubPopper);
+  orchSubPopper = null;
+
+  ctxMenu2.querySelector('[data-ag-pt-drill-model="Gemini 4 Neon"]').click();
+  assert.equal(ctxMenu2.getAttribute('data-ag-pt-menu-kind'), 'effort', 'Detached Level 2 must auto-reopen before opening Level 3 effort');
+  assert.deepEqual(
+    ctxMenu2.querySelectorAll('.ag-pt-effort-item[data-ag-pt-effort-label]').map((b) => b.getAttribute('data-ag-pt-effort-label')),
+    ['低', '中', '高', '超高']
+  );
+
+  // Simulate Radix closing BOTH Level 3 and Level 2 while user decides on an effort option
+  if (l3Popper && l3Popper.parentNode) l3Popper.parentNode.removeChild(l3Popper);
+  if (orchSubPopper && orchSubPopper.parentNode) orchSubPopper.parentNode.removeChild(orchSubPopper);
+  l3Popper = null;
+  orchSubPopper = null;
+
+  ctxMenu2.querySelector('[data-ag-pt-effort-label="高"]').click();
+  assert.deepEqual(subNeClicked, ['Ne:高'], 'Detached Level 3 + Level 2 must auto-reopen and click Neon High option');
+  assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
+
+  // 5. Even in List mode, an open non-sub-content 2-model [role="menu"] while main [data-ag-pt-host="1"] is connected is never hijacked
+  mainMenu.querySelector('[data-ag-pt-action="view-list"]').click();
+  assert.equal(mainMenu.getAttribute('data-ag-pt-mode'), 'list');
+  const floatingSub = doc.createElement('div');
+  floatingSub.setAttribute('role', 'menu');
+  const f1 = doc.createElement('button');
+  f1.setAttribute('role', 'menuitem');
+  f1.textContent = 'Gemini 4 Carbon';
+  const f2 = doc.createElement('button');
+  f2.setAttribute('role', 'menuitem');
+  f2.textContent = 'Gemini 4 Neon';
+  floatingSub.appendChild(f1);
+  floatingSub.appendChild(f2);
+  doc.body.appendChild(floatingSub);
+  notifyDocAdded(floatingSub);
+  assert.equal(floatingSub.hasAttribute('data-ag-pt-host'), false, 'Secondary menu must never be enhanced while main host is open');
+
+  cleanup();
 });

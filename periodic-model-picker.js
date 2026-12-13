@@ -1,5 +1,5 @@
 /**
- * Antigravity Periodic Model Picker (v1.5.0)
+ * Antigravity Periodic Model Picker (v1.5.1)
  * Transforms Antigravity 2.0's native model selector popover into an interactive
  * 118-element Periodic Table model picker while keeping Orchestrator, Claude/GPT,
  * and native footer/submenu controls intact.
@@ -10,7 +10,7 @@
 (function initPeriodicModelPicker(ctxArg, bootArg) {
   'use strict';
 
-  var PLUGIN_VERSION = '1.5.0';
+  var PLUGIN_VERSION = '1.5.1';
   var STORAGE_VIEW_KEY = 'ag_pt_view';
   var STORAGE_SCALE_KEY = 'ag_pt_scale_v2';
   var GLOBAL_CLEANUP_KEY = '__ag_periodic_picker_cleanup';
@@ -312,6 +312,9 @@
       hintLocked: '暂未在当前账户模型列表中开放',
       hintNonElement: '非元素周期表系列模型',
       effortMenuTitle: '思考深度',
+      orchMenuTitle: '编排模型',
+      effortDrillTitle: '选择思考深度',
+      effortBack: '← 返回',
       effortLoading: '正在读取思考深度…',
       effortEmpty: '此模型暂不支持调整思考深度',
       effortDirectBtn: '切换为此模型',
@@ -344,6 +347,9 @@
       hintLocked: 'Not unlocked in your current model list',
       hintNonElement: 'Non-element model series',
       effortMenuTitle: 'Reasoning Effort',
+      orchMenuTitle: 'Orchestrator',
+      effortDrillTitle: 'Reasoning effort',
+      effortBack: '← Back',
       effortLoading: 'Loading effort levels…',
       effortEmpty: 'No effort options available',
       effortDirectBtn: 'Select this model',
@@ -679,6 +685,18 @@
     function pushCandidate(el) {
       if (!el || el.nodeType !== 1) return;
       if (isElementInsideExcludedContainer(el)) return;
+      if (
+        (el.getAttribute &&
+          (el.getAttribute('data-slot') === 'dropdown-menu-sub-content' ||
+            el.getAttribute('data-ag-pt-native-sub') === '1' ||
+            el.getAttribute('data-ag-pt-native-sub-popper') === '1')) ||
+        (el.closest &&
+          el.closest(
+            '[data-slot="dropdown-menu-sub-content"], [data-ag-pt-native-sub="1"], [data-ag-pt-native-sub-popper="1"]'
+          ))
+      ) {
+        return;
+      }
       if (isHiddenOrClosed(el)) return;
       if (seen) {
         if (seen.has(el)) return;
@@ -1469,7 +1487,8 @@
       view: typeof window !== 'undefined' ? window : undefined,
       clientX: cx,
       clientY: cy,
-      button: 0
+      button: 0,
+      buttons: type === 'pointerdown' || type === 'mousedown' ? 1 : 0
     };
     try {
       if (typeof PointerEvent === 'function' && type.indexOf('pointer') === 0) {
@@ -1628,6 +1647,40 @@
     }
   }
 
+  function triggerNestedSubmenuOpen(subItemEl) {
+    if (!subItemEl) return;
+    var subRect = null;
+    try {
+      if (typeof subItemEl.getBoundingClientRect === 'function') {
+        subRect = subItemEl.getBoundingClientRect();
+      }
+    } catch (e) {}
+    var nudgedRect = subRect
+      ? {
+          left: subRect.left + 1,
+          top: subRect.top,
+          width: subRect.width,
+          height: subRect.height
+        }
+      : null;
+
+    dispatchMouseEvent(subItemEl, 'pointerenter', subRect);
+    dispatchMouseEvent(subItemEl, 'pointerover', subRect);
+    dispatchMouseEvent(subItemEl, 'pointermove', subRect);
+    dispatchMouseEvent(subItemEl, 'pointermove', nudgedRect);
+    dispatchMouseEvent(subItemEl, 'mouseenter', subRect);
+    dispatchMouseEvent(subItemEl, 'mouseover', subRect);
+
+    if (subItemEl.querySelector) {
+      var nestedSub = subItemEl.querySelector('[aria-haspopup="menu"]');
+      if (nestedSub && nestedSub !== subItemEl) {
+        dispatchMouseEvent(nestedSub, 'pointerenter', subRect);
+        dispatchMouseEvent(nestedSub, 'pointermove', nudgedRect);
+        dispatchMouseEvent(nestedSub, 'mouseenter', subRect);
+      }
+    }
+  }
+
   function triggerNativeSubmenuKeyboardFallback(nativeRowEl) {
     if (!nativeRowEl) return;
     try {
@@ -1660,15 +1713,20 @@
   var EFFORT_ITEM_PREFIX_RE =
     /^(?:最低|低|中|高|超高|最高|Minimal|Low|Medium|High|Extra\s+High|XHigh|Max)(?:\b|\s|·|\(|$)/i;
 
-  function findNativeEffortSubmenu(popoverEl) {
+  function findNativeSubmenu(popoverEl, allowModelSubmenu, excludeMenuEl) {
     if (!doc || !doc.querySelectorAll) return null;
     var selectors =
       '[role="menu"], [role="listbox"], [data-slot="dropdown-menu-sub-content"], [data-radix-menu-content], .agy-overlay';
     var menus = doc.querySelectorAll(selectors);
+    var effortMatch = null;
+    var modelMatch = null;
+
     for (var i = 0; i < menus.length; i++) {
       var m = menus[i];
       if (!m || m === popoverEl) continue;
+      if (excludeMenuEl && (m === excludeMenuEl || (m.contains && m.contains(excludeMenuEl)))) continue;
       if (popoverEl && m.contains && m.contains(popoverEl)) continue;
+      if (m.getAttribute && m.getAttribute('data-ag-pt-host') === '1') continue;
       if (m.closest && m.closest('[data-ag-plugin-ui="1"]')) continue;
       if (m.hidden || m.getAttribute('aria-hidden') === 'true' || m.getAttribute('data-state') === 'closed') continue;
       if (m.closest && m.closest('[hidden], [aria-hidden="true"], [data-state="closed"]')) continue;
@@ -1678,37 +1736,83 @@
         } catch (e) {}
       }
 
-      var rawItems = m.querySelectorAll
-        ? Array.prototype.slice.call(m.querySelectorAll('button, [role="menuitem"], [role="menuitemradio"], [role="option"]'))
-        : [];
+      var itemSel = 'button, [role="menuitem"], [role="menuitemradio"], [role="option"], [data-model-label]';
+      var rawAll = m.querySelectorAll ? Array.prototype.slice.call(m.querySelectorAll(itemSel)) : [];
+      var rawItems = rawAll.filter(function (node) {
+        var pRow = node.parentElement && node.parentElement.closest ? node.parentElement.closest(itemSel) : null;
+        return !(pRow && m.contains(pRow) && pRow !== node);
+      });
+
       var effortItems = [];
+      var modelItems = [];
       var modelFamilyHits = 0;
 
       for (var j = 0; j < rawItems.length; j++) {
         var itemEl = rawItems[j];
-        var label = extractSpacedText(itemEl);
+        var label = extractSpacedText(itemEl) || normalizeText(itemEl.getAttribute('data-model-label') || '');
         if (!label) continue;
+        var isChecked =
+          itemEl.getAttribute('aria-checked') === 'true' ||
+          itemEl.getAttribute('aria-selected') === 'true' ||
+          itemEl.getAttribute('data-state') === 'checked' ||
+          /[✓✔]/.test(itemEl.textContent || '') ||
+          Boolean(itemEl.querySelector && itemEl.querySelector('.lucide-check, [data-testid*="check"]'));
+
         if (KNOWN_FAMILY_REGEX.test(label)) modelFamilyHits++;
         if (EFFORT_ITEM_PREFIX_RE.test(label)) {
-          var isChecked =
-            itemEl.getAttribute('aria-checked') === 'true' ||
-            itemEl.getAttribute('aria-selected') === 'true' ||
-            itemEl.getAttribute('data-state') === 'checked' ||
-            /[✓✔]/.test(itemEl.textContent || '') ||
-            Boolean(itemEl.querySelector && itemEl.querySelector('.lucide-check, [data-testid*="check"]'));
           effortItems.push({
             el: itemEl,
             label: normalizeText(label.replace(/[✓✔]/g, '')),
             isChecked: isChecked
           });
+        } else if (allowModelSubmenu && !isUtilityOrFooterText(label)) {
+          var attrLbl = itemEl.getAttribute('data-model-label') || itemEl.getAttribute('aria-label') || '';
+          var parsedItem = parseModelRowText(label, attrLbl);
+          if (
+            parsedItem.family !== 'other' ||
+            parsedItem.element ||
+            KNOWN_FAMILY_REGEX.test(parsedItem.cleanName)
+          ) {
+            var svgs = itemEl.querySelectorAll ? itemEl.querySelectorAll('svg') : [];
+            var hasChev = false;
+            for (var si = 0; si < svgs.length; si++) {
+              if (detectSvgKind(svgs[si]) === 'chevron') {
+                hasChev = true;
+                break;
+              }
+            }
+            var hasSub =
+              itemEl.getAttribute('aria-haspopup') === 'menu' ||
+              itemEl.getAttribute('aria-haspopup') === 'true' ||
+              itemEl.hasAttribute('aria-expanded') ||
+              hasChev ||
+              /(?:›|>)\s*$/.test(normalizeText(itemEl.textContent || ''));
+            modelItems.push({
+              el: itemEl,
+              label: parsedItem.cleanName,
+              effort: parsedItem.effort,
+              element: parsedItem.element,
+              parsed: parsedItem,
+              isChecked: isChecked,
+              hasSubmenu: hasSub
+            });
+          }
         }
       }
 
-      if (effortItems.length >= 2 && modelFamilyHits < 2) {
-        return { menuEl: m, items: effortItems };
+      if (!effortMatch && effortItems.length >= 2 && modelFamilyHits < 2) {
+        effortMatch = { menuEl: m, kind: 'effort', items: effortItems };
+        break;
+      }
+      if (allowModelSubmenu && !modelMatch && modelItems.length >= 1) {
+        modelMatch = { menuEl: m, kind: 'models', items: modelItems };
       }
     }
-    return null;
+    return effortMatch || modelMatch;
+  }
+
+  function findNativeEffortSubmenu(popoverEl, excludeMenuEl) {
+    return findNativeSubmenu(popoverEl, false, excludeMenuEl);
   }
 
   function dismissChuanbanContextMenu() {
@@ -1722,6 +1826,10 @@
   var activeEffortMenu = null;
   var activeEffortTimers = [];
   var activeEffortDismissCleanup = null;
+  var activeEffortRootShieldCleanup = null;
+  var activeEffortWaitCleanup = null;
+  var activeEffortTriggerEl = null;
+  var activeEffortSubTriggerEl = null;
 
   function hideNativeSubmenuTree(subMenuEl, popoverEl) {
     if (!subMenuEl || !doc) return;
@@ -1781,11 +1889,25 @@
     }
   }
 
-  function closeEffortContextMenu(state) {
+  function closeEffortContextMenu(state, opts) {
+    if (activeEffortWaitCleanup) {
+      try {
+        activeEffortWaitCleanup();
+      } catch (ew) {}
+      activeEffortWaitCleanup = null;
+    }
+
     for (var i = 0; i < activeEffortTimers.length; i++) {
       clearTimeout(activeEffortTimers[i]);
     }
     activeEffortTimers = [];
+
+    if (activeEffortRootShieldCleanup) {
+      try {
+        activeEffortRootShieldCleanup();
+      } catch (es) {}
+      activeEffortRootShieldCleanup = null;
+    }
 
     if (activeEffortDismissCleanup) {
       try {
@@ -1793,6 +1915,20 @@
       } catch (e) {}
       activeEffortDismissCleanup = null;
     }
+
+    var skipLeave = Boolean(opts && opts.skipLeave);
+    if (!skipLeave) {
+      if (activeEffortSubTriggerEl && activeEffortSubTriggerEl.isConnected) {
+        dispatchMouseEvent(activeEffortSubTriggerEl, 'pointerleave', null);
+        dispatchMouseEvent(activeEffortSubTriggerEl, 'mouseleave', null);
+      }
+      if (activeEffortTriggerEl && activeEffortTriggerEl.isConnected) {
+        dispatchMouseEvent(activeEffortTriggerEl, 'pointerleave', null);
+        dispatchMouseEvent(activeEffortTriggerEl, 'mouseleave', null);
+      }
+    }
+    activeEffortSubTriggerEl = null;
+    activeEffortTriggerEl = null;
 
     if (activeEffortMenu && activeEffortMenu.parentNode) {
       activeEffortMenu.parentNode.removeChild(activeEffortMenu);
@@ -1817,6 +1953,26 @@
     var t = I18N[lang] || I18N.en;
     state.effortMenuOpen = true;
     state.effortPopoverEl = popoverEl;
+    activeEffortTriggerEl = modelEntry.el;
+
+    // Shield Radix DropdownMenuContent from pointer hover/leave traffic inside rootEl
+    // while .ag-pt-effort-menu is open so Level 2 & Level 3 submenus stay mounted reliably.
+    var shieldEvents = ['pointermove', 'pointerover', 'pointerout', 'mouseover', 'mouseout', 'mousemove'];
+    var onRootShield = function (sev) {
+      if (state.effortMenuOpen && sev && typeof sev.stopPropagation === 'function') {
+        sev.stopPropagation();
+      }
+    };
+    if (typeof rootEl.addEventListener === 'function') {
+      for (var sh = 0; sh < shieldEvents.length; sh++) {
+        rootEl.addEventListener(shieldEvents[sh], onRootShield);
+      }
+      activeEffortRootShieldCleanup = function () {
+        for (var rsh = 0; rsh < shieldEvents.length; rsh++) {
+          rootEl.removeEventListener(shieldEvents[rsh], onRootShield);
+        }
+      };
+    }
 
     var menuEl = createEl('div', 'ag-pt-effort-menu');
     menuEl.setAttribute('data-ag-plugin-ui', '1');
@@ -1846,8 +2002,14 @@
     }
 
     var headerEl = createEl('div', 'ag-pt-effort-header');
-    headerEl.appendChild(createEl('span', 'ag-pt-effort-model', modelEntry.parsed.cleanName));
-    headerEl.appendChild(createEl('span', 'ag-pt-effort-sub', t.effortMenuTitle));
+    var headerModelEl = createEl('span', 'ag-pt-effort-model', modelEntry.parsed.cleanName);
+    var headerSubEl = createEl(
+      'span',
+      'ag-pt-effort-sub',
+      modelEntry.parsed.isOrchestrator ? t.orchMenuTitle : t.effortMenuTitle
+    );
+    headerEl.appendChild(headerModelEl);
+    headerEl.appendChild(headerSubEl);
     menuEl.appendChild(headerEl);
 
     var listEl = createEl('div', 'ag-pt-effort-list');
@@ -1979,7 +2141,7 @@
       if (item.el && item.el.isConnected) {
         var itemRect = typeof item.el.getBoundingClientRect === 'function' ? item.el.getBoundingClientRect() : null;
         clickNativeElementExactlyOnce(item.el, itemRect);
-        closeEffortContextMenu(state);
+        closeEffortContextMenu(state, { skipLeave: true });
         return;
       }
       // Hide menu immediately for responsive feedback while auto-reopening native submenu
@@ -1999,7 +2161,7 @@
                 ? sub.items[k].el.getBoundingClientRect()
                 : null;
             clickNativeElementExactlyOnce(sub.items[k].el, rRect);
-            closeEffortContextMenu(state);
+            closeEffortContextMenu(state, { skipLeave: true });
             return true;
           }
         }
@@ -2023,9 +2185,335 @@
       activeEffortTimers.push(
         setTimeout(function () {
           if (picked) return;
-          closeEffortContextMenu(state);
+          closeEffortContextMenu(state, { skipLeave: true });
           activateNativeRow(modelEntry.el, triggerEl, popoverEl, false);
         }, 260)
+      );
+    }
+
+    var activeWaitTimers = [];
+    var activeWaitObservers = [];
+    var navSeq = 0;
+
+    function clearSubmenuWaiters() {
+      for (var wt = 0; wt < activeWaitTimers.length; wt++) {
+        clearTimeout(activeWaitTimers[wt]);
+      }
+      activeWaitTimers = [];
+      for (var wo = 0; wo < activeWaitObservers.length; wo++) {
+        try {
+          activeWaitObservers[wo].disconnect();
+        } catch (eObs) {}
+      }
+      activeWaitObservers = [];
+    }
+
+    activeEffortWaitCleanup = function () {
+      navSeq++;
+      clearSubmenuWaiters();
+    };
+
+    function waitForNativeSubmenu(opts) {
+      clearSubmenuWaiters();
+      var seq = ++navSeq;
+      var done = false;
+
+      function cleanupSelf() {
+        clearSubmenuWaiters();
+      }
+
+      function tryMatch() {
+        if (done || seq !== navSeq || activeEffortMenu !== menuEl) return null;
+        var found = findNativeSubmenu(popoverEl, Boolean(opts.allowModelSubmenu), opts.excludeMenuEl || null);
+        if (found && found.items && found.items.length > 0) {
+          if (typeof opts.accept === 'function' && !opts.accept(found)) {
+            return null;
+          }
+          return found;
+        }
+        return null;
+      }
+
+      function succeed(sub) {
+        if (done || seq !== navSeq || activeEffortMenu !== menuEl) return;
+        done = true;
+        cleanupSelf();
+        if (typeof opts.onFound === 'function') opts.onFound(sub);
+      }
+
+      function fail() {
+        if (done || seq !== navSeq || activeEffortMenu !== menuEl) return;
+        done = true;
+        cleanupSelf();
+        if (typeof opts.onTimeout === 'function') opts.onTimeout();
+      }
+
+      var immediate = tryMatch();
+      if (immediate) {
+        succeed(immediate);
+        return;
+      }
+
+      var obsRoot = doc && (doc.body || doc.documentElement);
+      if (typeof MutationObserver === 'function' && obsRoot) {
+        try {
+          var subObs = new MutationObserver(function () {
+            if (done || seq !== navSeq) {
+              cleanupSelf();
+              return;
+            }
+            var m = tryMatch();
+            if (m) succeed(m);
+          });
+          subObs.observe(obsRoot, { childList: true, subtree: true });
+          activeWaitObservers.push(subObs);
+        } catch (eMut) {}
+      }
+
+      var ticks = opts.ticks || [16, 60, 140, 260, 380];
+      for (var ti = 0; ti < ticks.length; ti++) {
+        (function (ms, idx) {
+          var tid = setTimeout(function () {
+            if (done || seq !== navSeq || activeEffortMenu !== menuEl) return;
+            if (ms === 16 && opts.triggerElForKb) {
+              triggerNativeSubmenuKeyboardFallback(opts.triggerElForKb);
+            } else if (ms === 140) {
+              if (typeof opts.retriggerHover === 'function') opts.retriggerHover();
+              if (opts.triggerElForKb) triggerNativeSubmenuKeyboardFallback(opts.triggerElForKb);
+            }
+            var hit = tryMatch();
+            if (hit) {
+              succeed(hit);
+            } else if (idx === ticks.length - 1) {
+              fail();
+            }
+          }, ms);
+          activeWaitTimers.push(tid);
+          activeEffortTimers.push(tid);
+        })(ticks[ti], ti);
+      }
+    }
+
+    function buildEffortOptionButton(boundItem, onClickPick) {
+      var optBtn = createEl('button', 'ag-pt-effort-item' + (boundItem.isChecked ? ' is-active' : ''));
+      optBtn.type = 'button';
+      optBtn.setAttribute('data-ag-pt-effort-label', boundItem.label);
+
+      var itemMain = createEl('span', 'ag-pt-effort-item-main');
+      itemMain.appendChild(createEl('span', 'ag-pt-effort-item-label', boundItem.label));
+      if (boundItem.isChecked) {
+        itemMain.appendChild(createEl('span', 'ag-pt-effort-check', '✓'));
+      }
+      optBtn.appendChild(itemMain);
+
+      var lvl = getEffortLevel(boundItem.label);
+      if (lvl > 0) {
+        var pips = createEl('span', 'ag-pt-effort-pips');
+        pips.setAttribute('data-ag-pt-level', String(lvl));
+        pips.setAttribute('aria-hidden', 'true');
+        for (var b = 0; b < 4; b++) {
+          pips.appendChild(createEl('i', 'ag-pt-effort-pip' + (b < lvl ? ' is-on' : '')));
+        }
+        optBtn.appendChild(pips);
+      }
+
+      optBtn.addEventListener('mousedown', function (mev) {
+        mev.preventDefault();
+      });
+      optBtn.addEventListener('click', function (cev) {
+        cev.preventDefault();
+        cev.stopPropagation();
+        onClickPick(boundItem);
+      });
+      return optBtn;
+    }
+
+    function ensureLevel2ModelItem(modelItem, parentModelSub, onReady, onFail) {
+      if (
+        modelItem &&
+        modelItem.el &&
+        modelItem.el.isConnected &&
+        parentModelSub &&
+        parentModelSub.menuEl &&
+        parentModelSub.menuEl.isConnected &&
+        (!parentModelSub.menuEl.getAttribute || parentModelSub.menuEl.getAttribute('data-state') !== 'closed')
+      ) {
+        onReady(modelItem, parentModelSub);
+        return;
+      }
+
+      if (!activeEffortMenu || activeEffortMenu !== menuEl || !modelEntry.el || !modelEntry.el.isConnected) {
+        if (typeof onFail === 'function') onFail();
+        return;
+      }
+
+      function pickMatchFromL2(freshL2) {
+        if (!freshL2 || freshL2.kind !== 'models' || !freshL2.items || freshL2.items.length === 0) return null;
+        for (var fi = 0; fi < freshL2.items.length; fi++) {
+          if (freshL2.items[fi].label === modelItem.label) return freshL2.items[fi];
+        }
+        return freshL2.items.length === 1 ? freshL2.items[0] : null;
+      }
+
+      triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
+      waitForNativeSubmenu({
+        allowModelSubmenu: true,
+        excludeMenuEl: null,
+        triggerElForKb: modelEntry.el,
+        retriggerHover: function () {
+          triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
+        },
+        accept: function (sub) {
+          return Boolean(pickMatchFromL2(sub));
+        },
+        onFound: function (freshL2) {
+          hideNativeSubmenuTree(freshL2.menuEl, popoverEl);
+          var matchedItem = pickMatchFromL2(freshL2);
+          if (matchedItem) {
+            activeEffortSubTriggerEl = matchedItem.el;
+            onReady(matchedItem, freshL2);
+          } else if (typeof onFail === 'function') {
+            onFail();
+          }
+        },
+        onTimeout: function () {
+          if (typeof onFail === 'function') onFail();
+        }
+      });
+    }
+
+    function selectHarvestedLevel3Effort(item, parentModelItem, parentModelSub) {
+      if (item.el && item.el.isConnected) {
+        var itemRect = typeof item.el.getBoundingClientRect === 'function' ? item.el.getBoundingClientRect() : null;
+        clickNativeElementExactlyOnce(item.el, itemRect);
+        closeEffortContextMenu(state, { skipLeave: true });
+        return;
+      }
+      menuEl.style.setProperty('display', 'none');
+      ensureLevel2ModelItem(
+        parentModelItem,
+        parentModelSub,
+        function (liveItem, liveL2) {
+          triggerNestedSubmenuOpen(liveItem.el);
+          waitForNativeSubmenu({
+            allowModelSubmenu: false,
+            excludeMenuEl: liveL2.menuEl,
+            triggerElForKb: liveItem.el,
+            retriggerHover: function () {
+              triggerNestedSubmenuOpen(liveItem.el);
+            },
+            accept: function (l3) {
+              for (var li = 0; li < l3.items.length; li++) {
+                if (l3.items[li].label === item.label) return true;
+              }
+              return false;
+            },
+            onFound: function (l3) {
+              for (var li = 0; li < l3.items.length; li++) {
+                if (l3.items[li].label === item.label) {
+                  var rRect =
+                    typeof l3.items[li].el.getBoundingClientRect === 'function'
+                      ? l3.items[li].el.getBoundingClientRect()
+                      : null;
+                  clickNativeElementExactlyOnce(l3.items[li].el, rRect);
+                  break;
+                }
+              }
+              closeEffortContextMenu(state, { skipLeave: true });
+            },
+            onTimeout: function () {
+              closeEffortContextMenu(state, { skipLeave: true });
+            }
+          });
+        },
+        function () {
+          closeEffortContextMenu(state, { skipLeave: true });
+        }
+      );
+    }
+
+    function appendEffortBackButton(parentModelSub) {
+      var backBtn = createEl('button', 'ag-pt-effort-back', t.effortBack);
+      backBtn.type = 'button';
+      backBtn.addEventListener('mousedown', function (mev) {
+        mev.preventDefault();
+      });
+      backBtn.addEventListener('click', function (cev) {
+        cev.preventDefault();
+        cev.stopPropagation();
+        navSeq++;
+        clearSubmenuWaiters();
+        if (activeEffortSubTriggerEl && activeEffortSubTriggerEl.isConnected) {
+          dispatchMouseEvent(activeEffortSubTriggerEl, 'pointerleave', null);
+          dispatchMouseEvent(activeEffortSubTriggerEl, 'mouseleave', null);
+        }
+        activeEffortSubTriggerEl = null;
+        renderEffortOptions(parentModelSub);
+      });
+      listEl.appendChild(backBtn);
+    }
+
+    function renderNestedEffortOptions(modelItem, level3Sub, parentModelSub) {
+      if (!activeEffortMenu || activeEffortMenu !== menuEl) return;
+      menuEl.setAttribute('data-ag-pt-menu-kind', 'effort');
+      headerModelEl.textContent = modelItem.label;
+      headerSubEl.textContent = t.effortMenuTitle;
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+
+      appendEffortBackButton(parentModelSub);
+
+      if (!level3Sub || !level3Sub.items || level3Sub.items.length === 0) {
+        listEl.appendChild(createEl('div', 'ag-pt-effort-empty', t.effortEmpty));
+        scheduleReposition();
+        return;
+      }
+
+      hideNativeSubmenuTree(level3Sub.menuEl, popoverEl);
+      for (var i = 0; i < level3Sub.items.length; i++) {
+        listEl.appendChild(
+          buildEffortOptionButton(level3Sub.items[i], function (boundL3Item) {
+            selectHarvestedLevel3Effort(boundL3Item, modelItem, parentModelSub);
+          })
+        );
+      }
+      scheduleReposition();
+    }
+
+    function drillIntoModelEffort(modelItem, parentModelSub) {
+      if (!activeEffortMenu || activeEffortMenu !== menuEl || !modelItem || !modelItem.el) return;
+      activeEffortSubTriggerEl = modelItem.el;
+      menuEl.setAttribute('data-ag-pt-menu-kind', 'effort');
+      headerModelEl.textContent = modelItem.label;
+      headerSubEl.textContent = t.effortMenuTitle;
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+      appendEffortBackButton(parentModelSub);
+      listEl.appendChild(createEl('div', 'ag-pt-effort-loading', t.effortLoading));
+      scheduleReposition();
+
+      ensureLevel2ModelItem(
+        modelItem,
+        parentModelSub,
+        function (liveItem, liveL2) {
+          if (!activeEffortMenu || activeEffortMenu !== menuEl) return;
+          triggerNestedSubmenuOpen(liveItem.el);
+          waitForNativeSubmenu({
+            allowModelSubmenu: false,
+            excludeMenuEl: liveL2.menuEl,
+            triggerElForKb: liveItem.el,
+            retriggerHover: function () {
+              triggerNestedSubmenuOpen(liveItem.el);
+            },
+            onFound: function (l3) {
+              renderNestedEffortOptions(liveItem, l3, liveL2);
+            },
+            onTimeout: function () {
+              renderNestedEffortOptions(liveItem, null, liveL2);
+            }
+          });
+        },
+        function () {
+          renderNestedEffortOptions(modelItem, null, parentModelSub);
+        }
       );
     }
 
@@ -2034,6 +2522,9 @@
       while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
 
       if (!sub || !sub.items || sub.items.length === 0) {
+        menuEl.setAttribute('data-ag-pt-menu-kind', 'empty');
+        headerModelEl.textContent = modelEntry.parsed.cleanName;
+        headerSubEl.textContent = t.effortMenuTitle;
         listEl.appendChild(createEl('div', 'ag-pt-effort-empty', t.effortEmpty));
         var fallbackBtn = createEl('button', 'ag-pt-effort-item', t.effortDirectBtn);
         fallbackBtn.type = 'button';
@@ -2043,7 +2534,7 @@
         fallbackBtn.addEventListener('click', function (cev) {
           cev.preventDefault();
           cev.stopPropagation();
-          closeEffortContextMenu(state);
+          closeEffortContextMenu(state, { skipLeave: true });
           activateNativeRow(modelEntry.el, triggerEl, popoverEl, false);
         });
         listEl.appendChild(fallbackBtn);
@@ -2055,75 +2546,121 @@
       // without display:none so React keeps items mounted while never blocking our flipped menu
       hideNativeSubmenuTree(sub.menuEl, popoverEl);
 
-      for (var i = 0; i < sub.items.length; i++) {
-        (function (boundItem) {
-          var optBtn = createEl('button', 'ag-pt-effort-item' + (boundItem.isChecked ? ' is-active' : ''));
-          optBtn.type = 'button';
-          optBtn.setAttribute('data-ag-pt-effort-label', boundItem.label);
-          var itemMain = createEl('span', 'ag-pt-effort-item-main');
-          var lvl = getEffortLevel(boundItem.label);
-          if (lvl > 0) {
-            var meter = createEl('span', 'ag-pt-effort-meter');
-            meter.setAttribute('data-ag-pt-level', String(lvl));
-            meter.setAttribute('aria-hidden', 'true');
-            for (var b = 0; b < 4; b++) {
-              meter.appendChild(createEl('i', 'ag-pt-effort-bar' + (b < lvl ? ' is-on' : '')));
+      if (sub.kind === 'models') {
+        menuEl.setAttribute('data-ag-pt-menu-kind', 'models');
+        headerModelEl.textContent = modelEntry.parsed.cleanName;
+        headerSubEl.textContent = t.orchMenuTitle;
+
+        for (var mi = 0; mi < sub.items.length; mi++) {
+          (function (boundModel) {
+            var modelBtn = createEl(
+              'button',
+              'ag-pt-effort-item ag-pt-effort-item--model' + (boundModel.isChecked ? ' is-active' : '')
+            );
+            modelBtn.type = 'button';
+            modelBtn.setAttribute('data-ag-pt-orch-model', boundModel.label);
+            if (boundModel.hasSubmenu) {
+              modelBtn.setAttribute('data-ag-pt-drill-model', boundModel.label);
+              modelBtn.setAttribute('title', t.effortDrillTitle);
             }
-            itemMain.appendChild(meter);
-          }
-          itemMain.appendChild(createEl('span', 'ag-pt-effort-item-label', boundItem.label));
-          optBtn.appendChild(itemMain);
-          if (boundItem.isChecked) {
-            optBtn.appendChild(createEl('span', 'ag-pt-effort-check', '✓'));
-          }
-          optBtn.addEventListener('mousedown', function (mev) {
-            mev.preventDefault();
-          });
-          optBtn.addEventListener('click', function (cev) {
-            cev.preventDefault();
-            cev.stopPropagation();
-            selectHarvestedEffort(boundItem);
-          });
-          listEl.appendChild(optBtn);
-        })(sub.items[i]);
+
+            var mainWrap = createEl('span', 'ag-pt-effort-item-main');
+            if (boundModel.element) {
+              var eTag = createEl('span', 'ag-pt-effort-elem-tag', boundModel.element.sym);
+              eTag.setAttribute('data-ag-pt-cat', boundModel.element.cat);
+              mainWrap.appendChild(eTag);
+            } else {
+              var brandClone = cloneBrandIcon(null, boundModel.parsed && boundModel.parsed.family);
+              if (brandClone) mainWrap.appendChild(brandClone);
+            }
+            mainWrap.appendChild(createEl('span', 'ag-pt-effort-item-label', boundModel.label));
+            if (boundModel.isChecked) {
+              mainWrap.appendChild(createEl('span', 'ag-pt-effort-check', '✓'));
+            }
+            modelBtn.appendChild(mainWrap);
+
+            if (boundModel.effort || boundModel.hasSubmenu) {
+              var tailWrap = createEl('span', 'ag-pt-effort-item-tail');
+              if (boundModel.effort) {
+                tailWrap.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--effort', boundModel.effort));
+              }
+              if (boundModel.hasSubmenu) {
+                var chev = createEl('span', 'ag-pt-effort-chevron', '›');
+                chev.setAttribute('aria-hidden', 'true');
+                tailWrap.appendChild(chev);
+              }
+              modelBtn.appendChild(tailWrap);
+            }
+
+            modelBtn.addEventListener('mousedown', function (mev) {
+              mev.preventDefault();
+            });
+            modelBtn.addEventListener('click', function (cev) {
+              cev.preventDefault();
+              cev.stopPropagation();
+              if (boundModel.hasSubmenu) {
+                drillIntoModelEffort(boundModel, sub);
+                return;
+              }
+              ensureLevel2ModelItem(
+                boundModel,
+                sub,
+                function (liveItem) {
+                  var clickRect =
+                    typeof liveItem.el.getBoundingClientRect === 'function'
+                      ? liveItem.el.getBoundingClientRect()
+                      : null;
+                  clickNativeElementExactlyOnce(liveItem.el, clickRect);
+                  closeEffortContextMenu(state, { skipLeave: true });
+                },
+                function () {
+                  closeEffortContextMenu(state, { skipLeave: true });
+                }
+              );
+            });
+            modelBtn.addEventListener('contextmenu', function (rcev) {
+              if (!boundModel.hasSubmenu) return;
+              rcev.preventDefault();
+              rcev.stopPropagation();
+              drillIntoModelEffort(boundModel, sub);
+            });
+
+            listEl.appendChild(modelBtn);
+          })(sub.items[mi]);
+        }
+
+        scheduleReposition();
+        return;
+      }
+
+      menuEl.setAttribute('data-ag-pt-menu-kind', 'effort');
+      headerModelEl.textContent = modelEntry.parsed.cleanName;
+      headerSubEl.textContent = t.effortMenuTitle;
+
+      for (var i = 0; i < sub.items.length; i++) {
+        listEl.appendChild(buildEffortOptionButton(sub.items[i], selectHarvestedEffort));
       }
 
       scheduleReposition();
     }
 
-    // Trigger Antigravity's native hover submenu (without clicking)
+    // Trigger Antigravity's native hover submenu and harvest immediately on mount
     triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
-
-    var resolved = false;
-    function tryHarvest(isFinal) {
-      if (resolved || activeEffortMenu !== menuEl) return;
-      var sub = findNativeEffortSubmenu(popoverEl);
-      if (sub && sub.items.length > 0) {
-        resolved = true;
+    var allowModelSubmenu = Boolean(modelEntry.parsed && modelEntry.parsed.isOrchestrator);
+    waitForNativeSubmenu({
+      allowModelSubmenu: allowModelSubmenu,
+      excludeMenuEl: null,
+      triggerElForKb: modelEntry.el,
+      retriggerHover: function () {
+        triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
+      },
+      onFound: function (sub) {
         renderEffortOptions(sub);
-      } else if (isFinal) {
-        resolved = true;
+      },
+      onTimeout: function () {
         renderEffortOptions(null);
       }
-    }
-
-    tryHarvest(false);
-    if (!resolved) {
-      var schedule = [16, 40, 80, 140, 220, 320];
-      for (var si = 0; si < schedule.length; si++) {
-        (function (ms, idx) {
-          activeEffortTimers.push(
-            setTimeout(function () {
-              if (resolved || activeEffortMenu !== menuEl) return;
-              if (ms === 140) {
-                triggerNativeSubmenuKeyboardFallback(modelEntry.el);
-              }
-              tryHarvest(idx === schedule.length - 1);
-            }, ms)
-          );
-        })(schedule[si], si);
-      }
-    }
+    });
   }
 
   function getElementPosition(el) {
@@ -3292,13 +3829,24 @@
       var hintLine = createEl('div', 'ag-pt-insp-hint');
       var zh = lang === 'zh';
       if (modelEntry) {
+        var rightActionText = modelEntry.parsed.isOrchestrator
+          ? zh
+            ? '切换编排模型'
+            : 'Orchestrator'
+          : modelEntry.isActive
+            ? zh
+              ? '调整思考深度'
+              : 'Change effort'
+            : zh
+              ? '选择思考深度'
+              : 'Effort';
         if (modelEntry.isActive && modelEntry.hasSubmenu) {
           appendKbdHint(hintLine, [
             { dot: true },
             zh ? '当前使用' : 'Active',
             { sep: true },
             { kbd: zh ? '右键' : 'Right' },
-            zh ? '调整思考深度' : 'Change effort'
+            rightActionText
           ]);
         } else if (modelEntry.hasSubmenu) {
           appendKbdHint(hintLine, [
@@ -3306,7 +3854,7 @@
             zh ? '切换模型' : 'Select',
             { sep: true },
             { kbd: zh ? '右键' : 'Right' },
-            zh ? '选择思考深度' : 'Effort'
+            rightActionText
           ]);
         } else if (modelEntry.isActive) {
           appendKbdHint(hintLine, [{ dot: true }, t.hintActive]);
@@ -3737,8 +4285,31 @@
       popoverObservers.push({ el: popoverEl, obs: innerObs });
     }
 
+    function hasActiveEnhancedHost() {
+      if (!doc || !doc.querySelectorAll) return false;
+      var hosts = doc.querySelectorAll('[data-ag-pt-host="1"]');
+      for (var hi = 0; hi < hosts.length; hi++) {
+        var h = hosts[hi];
+        if (!h || !h.isConnected) continue;
+        if (h.hidden) continue;
+        if (h.getAttribute) {
+          if (h.getAttribute('aria-hidden') === 'true') continue;
+          if (h.getAttribute('data-state') === 'closed') continue;
+        }
+        if (h.closest && h.closest('[hidden], [aria-hidden="true"], [data-state="closed"]')) continue;
+        if (typeof getComputedStyle === 'function') {
+          try {
+            if (getComputedStyle(h).display === 'none') continue;
+          } catch (e) {}
+        }
+        return true;
+      }
+      return false;
+    }
+
     function scanPopovers() {
       if (disposed || !doc) return;
+      if (state.effortMenuOpen || hasActiveEnhancedHost()) return;
       var found = findModelSelectorPopovers(doc);
       for (var i = 0; i < found.length; i++) {
         var match = found[i];
@@ -3935,6 +4506,7 @@
       parseModelRowText: parseModelRowText,
       matchElementFromName: matchElementFromName,
       findModelSelectorPopovers: findModelSelectorPopovers,
+      findNativeSubmenu: findNativeSubmenu,
       findNativeEffortSubmenu: findNativeEffortSubmenu,
       enhancePopover: enhancePopover,
       activateNativeRow: activateNativeRow,
