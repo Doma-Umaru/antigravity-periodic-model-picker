@@ -1416,7 +1416,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.5.1');
+    assert.equal(statusOut.version, '1.5.2');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
@@ -1978,4 +1978,309 @@ test('Regression: right-clicking Orchestrator harvests its model submenu without
   assert.equal(floatingSub.hasAttribute('data-ag-pt-host'), false, 'Secondary menu must never be enhanced while main host is open');
 
   cleanup();
+});
+
+test('Regression (v1.5.2): Chuanban async EN->ZH i18n race + Radix pointerdown unmount/closing never reverts to default Medium', () => {
+  const { doc } = createDomMock();
+  const observerInstances = [];
+  class MockMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.target = null;
+      observerInstances.push(this);
+    }
+    observe(target) {
+      this.target = target;
+    }
+    disconnect() {
+      this.target = null;
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    MutationObserver: MockMutationObserver,
+    requestAnimationFrame: (cb) => cb(),
+    cancelAnimationFrame: () => {},
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {}
+    }
+  });
+
+  // Pure helper assertions for EN <-> ZH canonical effort matching & display formatting
+  assert.equal(api.normalizeEffortKey('Low'), 'low');
+  assert.equal(api.normalizeEffortKey('低 ✓'), 'low');
+  assert.equal(api.normalizeEffortKey('Extra High'), 'extra-high');
+  assert.equal(api.normalizeEffortKey('超高'), 'extra-high');
+  assert.equal(api.normalizeEffortKey('中等'), 'medium');
+  assert.equal(api.normalizeEffortKey('最低'), 'minimal');
+  assert.equal(api.formatEffortMenuLabel('Low', 'zh'), '低');
+  assert.equal(api.formatEffortMenuLabel('Medium', 'zh'), '中');
+  assert.equal(api.formatEffortMenuLabel('High', 'zh'), '高');
+  assert.equal(api.formatEffortMenuLabel('Extra High', 'zh'), '超高');
+  assert.equal(api.formatEffortMenuLabel('Low (Default)', 'zh'), '低 (Default)');
+  assert.equal(api.formatEffortMenuLabel('超高', 'en'), 'Extra High');
+  assert.equal(api.formatEffortMenuLabel('低', 'en'), 'Low');
+
+  function notifyObs() {
+    for (const obs of observerInstances) {
+      if (obs.target) {
+        obs.cb([{ type: 'childList', target: doc.body, addedNodes: [], removedNodes: [] }]);
+      }
+    }
+  }
+
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  menu._rect = { left: 200, top: 200, width: 690, height: 420, right: 890, bottom: 620 };
+
+  let directMainRowClicks = 0;
+  const makeRow = (text, active = false) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    if (active) b.setAttribute('aria-checked', 'true');
+    b.textContent = text;
+    b.addEventListener('click', () => {
+      directMainRowClicks++;
+    });
+    menu.appendChild(b);
+    return b;
+  };
+
+  makeRow('Gemini 4 Hydrogen 中 新');
+  makeRow('Gemini 4 Carbon 中 新');
+  const neonRow = makeRow('Gemini 4 Neon · 中 新', true);
+  neonRow.setAttribute('aria-haspopup', 'menu');
+  const orchRow = makeRow('编排器 Gemini 4 Neon · 超高 新', false);
+  orchRow.setAttribute('aria-haspopup', 'menu');
+  doc.body.appendChild(menu);
+
+  // First mount: raw English labels BEFORE Chuanban translates them to Chinese!
+  // After reopen: simulate Chuanban having already translated them to Chinese!
+  let neonMountCount = 0;
+  let neonSubPopper = null;
+  let neonSubMenu = null;
+  const pickedNeonEfforts = [];
+
+  neonRow.addEventListener('pointerenter', () => {
+    if (neonSubPopper && neonSubPopper.isConnected && neonSubMenu.getAttribute('data-state') !== 'closed') return;
+    if (neonSubPopper && neonSubPopper.parentNode) neonSubPopper.parentNode.removeChild(neonSubPopper);
+    neonMountCount++;
+    const mountLabels = neonMountCount === 1 ? ['Low', 'Medium', 'High', 'Extra High'] : ['低', '中', '高', '超高'];
+
+    neonSubPopper = doc.createElement('div');
+    neonSubPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    neonSubMenu = doc.createElement('div');
+    neonSubMenu.setAttribute('role', 'menu');
+    neonSubMenu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+    neonSubMenu.setAttribute('data-state', 'open');
+
+    mountLabels.forEach((lbl) => {
+      const opt = doc.createElement('button');
+      opt.setAttribute('role', 'menuitemradio');
+      if (lbl === 'Medium' || lbl === '中') opt.setAttribute('aria-checked', 'true');
+      opt.textContent = lbl;
+      opt.addEventListener('click', () => {
+        pickedNeonEfforts.push(`${neonMountCount}:${lbl}`);
+        if (neonSubPopper && neonSubPopper.parentNode) neonSubPopper.parentNode.removeChild(neonSubPopper);
+      });
+      neonSubMenu.appendChild(opt);
+    });
+    neonSubPopper.appendChild(neonSubMenu);
+    doc.body.appendChild(neonSubPopper);
+    notifyObs();
+  });
+
+  // Orchestrator Level-2 & Level-3 EN->ZH i18n race setup
+  let orchPopper = null;
+  let orchMenu = null;
+  let l3Popper = null;
+  let l3Menu = null;
+  let l3MountCount = 0;
+  const pickedOrchEfforts = [];
+
+  orchRow.addEventListener('pointerenter', () => {
+    if (orchPopper && orchPopper.isConnected) return;
+    orchPopper = doc.createElement('div');
+    orchPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    orchMenu = doc.createElement('div');
+    orchMenu.setAttribute('role', 'menu');
+    orchMenu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+    orchMenu.setAttribute('data-state', 'open');
+
+    const subNeon = doc.createElement('button');
+    subNeon.setAttribute('role', 'menuitem');
+    subNeon.setAttribute('aria-haspopup', 'menu');
+    subNeon.textContent = 'Gemini 4 Neon Extra High ›';
+    subNeon.addEventListener('pointerenter', () => {
+      if (l3Popper && l3Popper.isConnected && l3Menu.getAttribute('data-state') !== 'closed') return;
+      if (l3Popper && l3Popper.parentNode) l3Popper.parentNode.removeChild(l3Popper);
+      l3MountCount++;
+      const l3Labels = l3MountCount === 1 ? ['Low', 'Medium', 'High', 'Extra High'] : ['低', '中', '高', '超高'];
+      l3Popper = doc.createElement('div');
+      l3Popper.setAttribute('data-radix-popper-content-wrapper', '');
+      l3Menu = doc.createElement('div');
+      l3Menu.setAttribute('role', 'menu');
+      l3Menu.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      l3Menu.setAttribute('data-state', 'open');
+      l3Labels.forEach((lbl) => {
+        const eb = doc.createElement('button');
+        eb.setAttribute('role', 'menuitemradio');
+        if (lbl === 'Extra High' || lbl === '超高') eb.setAttribute('aria-checked', 'true');
+        eb.textContent = lbl;
+        eb.addEventListener('click', () => {
+          pickedOrchEfforts.push(`${l3MountCount}:${lbl}`);
+          if (l3Popper && l3Popper.parentNode) l3Popper.parentNode.removeChild(l3Popper);
+          if (orchPopper && orchPopper.parentNode) orchPopper.parentNode.removeChild(orchPopper);
+        });
+        l3Menu.appendChild(eb);
+      });
+      l3Popper.appendChild(l3Menu);
+      doc.body.appendChild(l3Popper);
+      notifyObs();
+    });
+
+    const subCarbon = doc.createElement('button');
+    subCarbon.setAttribute('role', 'menuitem');
+    subCarbon.setAttribute('aria-haspopup', 'menu');
+    subCarbon.textContent = 'Gemini 4 Carbon Medium ›';
+    orchMenu.appendChild(subNeon);
+    orchMenu.appendChild(subCarbon);
+    orchPopper.appendChild(orchMenu);
+    doc.body.appendChild(orchPopper);
+    notifyObs();
+  });
+
+  const cleanup = api.startRuntime();
+  const neTile = menu.querySelector('[data-ag-pt-z="10"]');
+  assert.ok(neTile);
+
+  // 1. Right-click Ne while UI is Chinese & native submenu initially mounted in English
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+
+  const effortMenu = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(effortMenu);
+  const renderedLabels = effortMenu.querySelectorAll('.ag-pt-effort-item-label').map((el) => el.textContent);
+  const renderedKeys = effortMenu.querySelectorAll('.ag-pt-effort-item').map((el) => el.getAttribute('data-ag-pt-effort-key'));
+  assert.deepEqual(renderedLabels, ['低', '中', '高', '超高'], 'Chinese UI must display localized Chinese labels even when harvested pre-i18n');
+  assert.deepEqual(renderedKeys, ['low', 'medium', 'high', 'extra-high']);
+
+  // Simulate Chuanban translating existing native DOM + Radix unmounting native submenu on pointerdown
+  if (neonSubPopper && neonSubPopper.parentNode) neonSubPopper.parentNode.removeChild(neonSubPopper);
+  neonSubPopper = null;
+
+  effortMenu.querySelector('[data-ag-pt-effort-key="low"]').click();
+  assert.deepEqual(pickedNeonEfforts, ['2:低'], 'Clicking 低 (from pre-i18n Low) must reopen and match 中文 低 instead of falling back to Medium');
+  assert.equal(directMainRowClicks, 0, 'Must NEVER click main model row (default Medium)');
+  assert.equal(doc.querySelector('.ag-pt-effort-menu'), null);
+
+  // 2. Test data-state="closed" Radix exit-animation branch (still isConnected === true, but closed)
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const effortMenuClosed = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(effortMenuClosed);
+  // Keep neonSubMenu connected in DOM, just mark data-state="closed"
+  neonSubMenu.setAttribute('data-state', 'closed');
+  effortMenuClosed.querySelector('[data-ag-pt-effort-key="extra-high"]').click();
+  assert.deepEqual(pickedNeonEfforts, ['2:低', '4:超高'], 'Must treat data-state="closed" item as unmounted and cleanly reopen to click 超高');
+  assert.equal(directMainRowClicks, 0);
+
+  // 3. Test Orchestrator Level 2 + Level 3 EN->ZH i18n race & detached reopen
+  const orchChip = menu.querySelector('.ag-pt-dock-chip.is-orchestrator');
+  orchChip.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 300,
+    clientY: 500,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const orchCtx = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(orchCtx);
+  const orchPills = orchCtx.querySelectorAll('.ag-pt-badge--effort').map((el) => el.textContent);
+  assert.deepEqual(orchPills, ['超高', '中'], 'Orchestrator Level-2 effort pills must be normalized to Chinese in zh UI');
+
+  orchCtx.querySelector('[data-ag-pt-drill-model="Gemini 4 Neon"]').click();
+  const l3Rendered = orchCtx.querySelectorAll('.ag-pt-effort-item-label').map((el) => el.textContent);
+  assert.deepEqual(l3Rendered, ['低', '中', '高', '超高'], 'Orchestrator Level-3 must render Chinese labels even when harvested pre-i18n');
+
+  // Detach both L3 and L2 before picking 低 -> reopened L3 mounts in Chinese
+  if (l3Popper && l3Popper.parentNode) l3Popper.parentNode.removeChild(l3Popper);
+  if (orchPopper && orchPopper.parentNode) orchPopper.parentNode.removeChild(orchPopper);
+  l3Popper = null;
+  orchPopper = null;
+  orchCtx.querySelector('[data-ag-pt-effort-key="low"]').click();
+  assert.deepEqual(pickedOrchEfforts, ['2:低'], 'Orchestrator L3 reopen must match 中文 低 from pre-i18n Low');
+  assert.equal(directMainRowClicks, 0);
+
+  // 4. Fresh English UI host must format effort labels cleanly in English
+  cleanup();
+  doc.body.removeChild(menu);
+  doc.documentElement.setAttribute('data-ag-lang', 'en');
+  const enHost = doc.createElement('div');
+  enHost.setAttribute('role', 'menu');
+  enHost._rect = { left: 200, top: 200, width: 690, height: 420, right: 890, bottom: 620 };
+  const enH = doc.createElement('button');
+  enH.setAttribute('role', 'menuitem');
+  enH.textContent = 'Gemini 4 Hydrogen Medium NEW';
+  const enNe = doc.createElement('button');
+  enNe.setAttribute('role', 'menuitem');
+  enNe.setAttribute('aria-haspopup', 'menu');
+  enNe.setAttribute('aria-checked', 'true');
+  enNe.textContent = 'Gemini 4 Neon · Medium NEW';
+  enHost.appendChild(enH);
+  enHost.appendChild(enNe);
+  doc.body.appendChild(enHost);
+  let enSubPopper = null;
+  enNe.addEventListener('pointerenter', () => {
+    if (enSubPopper && enSubPopper.isConnected) return;
+    enSubPopper = doc.createElement('div');
+    enSubPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    const subM = doc.createElement('div');
+    subM.setAttribute('role', 'menu');
+    subM.setAttribute('data-slot', 'dropdown-menu-sub-content');
+    ['低', '中', '高', '超高'].forEach((lbl) => {
+      const opt = doc.createElement('button');
+      opt.setAttribute('role', 'menuitemradio');
+      opt.textContent = lbl;
+      subM.appendChild(opt);
+    });
+    enSubPopper.appendChild(subM);
+    doc.body.appendChild(enSubPopper);
+  });
+  const enCleanup = api.startRuntime();
+  enHost.querySelector('[data-ag-pt-z="10"]').dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const enMenu = doc.querySelector('.ag-pt-effort-menu');
+  assert.ok(enMenu);
+  const enLabels = enMenu.querySelectorAll('.ag-pt-effort-item-label').map((el) => el.textContent);
+  assert.deepEqual(enLabels, ['Low', 'Medium', 'High', 'Extra High'], 'English UI must format Chinese effort labels cleanly to English');
+
+  enCleanup();
 });

@@ -364,7 +364,8 @@
         <div class="native-menu" id="model-menu" role="menu" aria-label="Models"></div>
       </div>
     </div>
-    <div class="effort-submenu" id="effort-submenu" role="menu" hidden></div>
+    <div class="effort-submenu" id="effort-submenu" role="menu" data-slot="dropdown-menu-sub-content" data-state="closed" hidden></div>
+    <div class="effort-submenu" id="orch-l3-submenu" role="menu" data-slot="dropdown-menu-sub-content" data-state="closed" hidden></div>
   </div>
 
   <script>
@@ -375,23 +376,75 @@
         future: false,
         open: true,
         activeId: 'orch-neon',
-        effortById: {
-          'g4-neon': '中',
-          'g4-carbon': '中',
-          'g4-hydrogen': '中',
-          'g4-argon': '高',
-          'g5-helium': '中',
-          'g5-titanium': '高',
-          'g5-gold': '超高',
-          'claude-opus': '中',
-          'claude-sonnet': '中',
-          'gpt-54': '中'
+        orchModelId: 'g4-neon',
+        orchEffortById: {
+          'g4-neon': 'Extra High',
+          'g4-carbon': 'Medium',
+          'claude-opus': 'Medium'
         },
-        submenuOwnerId: null
+        effortById: {
+          'g4-neon': 'Medium',
+          'g4-carbon': 'Medium',
+          'g4-hydrogen': 'Medium',
+          'g4-argon': 'High',
+          'g5-helium': 'Medium',
+          'g5-titanium': 'High',
+          'g5-gold': 'Extra High',
+          'claude-opus': 'Medium',
+          'claude-sonnet': 'Medium',
+          'gpt-54': 'Medium'
+        },
+        submenuOwnerId: null,
+        orchL3OwnerId: null
       };
 
-      const EFFORT_LEVELS_ZH = ['最低', '低', '中', '高', '超高'];
+      const telemetry = (window.__demoTelemetry = {
+        effortClicks: [],
+        mainRowClicks: [],
+        orchClicks: []
+      });
+
+      const EN_TO_ZH_EFFORT = {
+        Minimal: '最低',
+        Low: '低',
+        Medium: '中',
+        High: '高',
+        'Extra High': '超高',
+        Max: '最高'
+      };
       const EFFORT_LEVELS_EN = ['Minimal', 'Low', 'Medium', 'High', 'Extra High'];
+      const ORCH_EFFORT_LEVELS_EN = ['Low', 'Medium', 'High', 'Extra High'];
+
+      function toZhEffort(enLabel) {
+        return EN_TO_ZH_EFFORT[enLabel] || enLabel;
+      }
+
+      function displayEffort(enLabel) {
+        return state.lang === 'zh' ? toZhEffort(enLabel) : enLabel;
+      }
+
+      // Simulate chuanban-antigravity-theme-patch's async requestAnimationFrame i18n flush
+      function scheduleChuanbanI18nTranslate(container) {
+        if (state.lang !== 'zh' || !container) return;
+        const translateFn = () => {
+          if (state.lang !== 'zh' || !container || container.hidden) return;
+          const spans = container.querySelectorAll('span, button');
+          for (let i = 0; i < spans.length; i++) {
+            const el = spans[i];
+            if (el.children.length === 0) {
+              const txt = (el.textContent || '').trim();
+              if (EN_TO_ZH_EFFORT[txt]) {
+                el.textContent = EN_TO_ZH_EFFORT[txt];
+              }
+            }
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(translateFn);
+        } else {
+          setTimeout(translateFn, 0);
+        }
+      }
 
       function geminiSvg() {
         return '<svg viewBox="0 0 16 16" width="14" height="14"><path fill="#60a5fa" d="M8 1c.7 3.6 3.4 6.3 7 7-3.6.7-6.3 3.4-7 7-.7-3.6-3.4-6.3-7-7 3.6-.7 6.3-3.4 7-7z"/></svg>';
@@ -412,6 +465,19 @@
         return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
       }
 
+      const ORCH_SUB_MODELS = [
+        { id: 'g4-neon', name: 'Gemini 4 Neon', family: 'gemini' },
+        { id: 'g4-carbon', name: 'Gemini 4 Carbon', family: 'gemini' },
+        { id: 'claude-opus', name: 'Claude Opus 5.5', family: 'claude' }
+      ];
+
+      function getOrchestratorTitle() {
+        const subM = ORCH_SUB_MODELS.find((m) => m.id === state.orchModelId) || ORCH_SUB_MODELS[0];
+        const effEn = state.orchEffortById[subM.id] || 'Extra High';
+        const prefix = state.lang === 'zh' ? '编排器' : 'Orchestrator';
+        return `${prefix} ${subM.name} · ${displayEffort(effEn)}`;
+      }
+
       function getModels() {
         const base = [
           { id: 'g4-neon', name: 'Gemini 4 Neon', family: 'gemini', isNew: true, hasSubmenu: true },
@@ -419,10 +485,15 @@
           { id: 'g4-hydrogen', name: 'Gemini 4 Hydrogen', family: 'gemini', isNew: true, hasSubmenu: true },
           {
             id: 'orch-neon',
-            name: state.lang === 'zh' ? '编排器 Gemini 4 Neon · 超高' : 'Orchestrator Gemini 4 Neon · Extra High',
+            name: getOrchestratorTitle(),
             family: 'orchestrator',
             isNew: true,
-            hasSubmenu: false
+            hasSubmenu: true,
+            isOrchestrator: true,
+            offloadText:
+              state.orchModelId === 'g4-carbon'
+                ? 'Gemini 4 Carbon that may offload routine steps to Gemini 4 Hydrogen.'
+                : 'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen.'
           },
           { id: 'claude-opus', name: 'Claude Opus 5.5', family: 'claude', isNew: true, hasSubmenu: true },
           { id: 'claude-sonnet', name: 'Claude Sonnet 5.5', family: 'claude', isNew: true, hasSubmenu: true }
@@ -441,50 +512,139 @@
         return base;
       }
 
+      function closeL3Submenu() {
+        const l3 = document.getElementById('orch-l3-submenu');
+        if (l3) {
+          l3.hidden = true;
+          l3.setAttribute('data-state', 'closed');
+          l3.innerHTML = '';
+        }
+        state.orchL3OwnerId = null;
+      }
+
       function closeSubmenu() {
-        document.getElementById('effort-submenu').hidden = true;
+        closeL3Submenu();
+        const sub = document.getElementById('effort-submenu');
+        if (sub) {
+          sub.hidden = true;
+          sub.setAttribute('data-state', 'closed');
+          sub.innerHTML = '';
+        }
         state.submenuOwnerId = null;
       }
 
-      function openEffortSubmenu(rowBtn, model) {
-        const sub = document.getElementById('effort-submenu');
-        sub.innerHTML = '';
-        const levels = state.lang === 'zh' ? EFFORT_LEVELS_ZH : EFFORT_LEVELS_EN;
-        const currentEff = state.effortById[model.id] || levels[2];
+      function openOrchL3EffortSubmenu(l2RowBtn, subModel) {
+        const l3 = document.getElementById('orch-l3-submenu');
+        l3.innerHTML = '';
+        const currentEffEn = state.orchEffortById[subModel.id] || 'Medium';
 
-        levels.forEach((lvl) => {
+        // Mount initially in English just like Antigravity native React DOM before Chuanban i18n runs
+        ORCH_EFFORT_LEVELS_EN.forEach((lvlEn) => {
           const item = document.createElement('button');
           item.type = 'button';
           item.className = 'native-row';
           item.setAttribute('role', 'menuitemradio');
-          item.setAttribute('aria-checked', String(lvl === currentEff));
-          item.innerHTML = `<span>${lvl}</span><span>${lvl === currentEff ? checkSvg() : ''}</span>`;
+          item.setAttribute('aria-checked', String(lvlEn === currentEffEn));
+          item.innerHTML = `<span>${lvlEn}</span><span>${lvlEn === currentEffEn ? checkSvg() : ''}</span>`;
           item.addEventListener('click', (e) => {
             e.stopPropagation();
-            state.effortById[model.id] = lvl;
-            state.activeId = model.id;
+            state.orchModelId = subModel.id;
+            state.orchEffortById[subModel.id] = lvlEn;
+            state.activeId = 'orch-neon';
+            telemetry.orchClicks.push({ model: subModel.id, effort: lvlEn });
             closeSubmenu();
             renderNativeMenu();
           });
-          sub.appendChild(item);
+          l3.appendChild(item);
         });
+
+        const rect = l2RowBtn.getBoundingClientRect();
+        l3.hidden = false;
+        l3.setAttribute('data-state', 'open');
+        l3.style.left = Math.min(window.innerWidth - 170, Math.max(12, rect.right + 6)) + 'px';
+        l3.style.top = Math.min(window.innerHeight - 180, Math.max(12, rect.top)) + 'px';
+        state.orchL3OwnerId = subModel.id;
+        scheduleChuanbanI18nTranslate(l3);
+      }
+
+      function openEffortSubmenu(rowBtn, model) {
+        closeL3Submenu();
+        const sub = document.getElementById('effort-submenu');
+        sub.innerHTML = '';
+
+        if (model.isOrchestrator) {
+          ORCH_SUB_MODELS.forEach((sm) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'native-row';
+            item.setAttribute('role', 'menuitem');
+            item.setAttribute('aria-haspopup', 'menu');
+            const isActiveSub = state.orchModelId === sm.id;
+            item.setAttribute('aria-checked', String(isActiveSub));
+            const effEn = state.orchEffortById[sm.id] || 'Medium';
+            item.innerHTML = `
+              <span class="native-row-left">
+                <span>${sm.name}</span>
+                <span class="native-pill">${effEn}</span>
+              </span>
+              <span class="native-row-right">${isActiveSub ? checkSvg() : ''}${chevronSvg()}</span>
+            `;
+            const openL3 = () => openOrchL3EffortSubmenu(item, sm);
+            item.addEventListener('pointerenter', openL3);
+            item.addEventListener('mouseenter', openL3);
+            item.addEventListener('keydown', (e) => {
+              if (e.key === 'ArrowRight') openL3();
+            });
+            item.addEventListener('click', (e) => {
+              e.stopPropagation();
+              state.orchModelId = sm.id;
+              state.activeId = 'orch-neon';
+              telemetry.orchClicks.push({ model: sm.id, effort: state.orchEffortById[sm.id] });
+              closeSubmenu();
+              renderNativeMenu();
+            });
+            sub.appendChild(item);
+          });
+        } else {
+          const currentEffEn = state.effortById[model.id] || 'Medium';
+          // Mount initially in English just like native Antigravity DOM before Chuanban rAF i18n flush
+          EFFORT_LEVELS_EN.forEach((lvlEn) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'native-row';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', String(lvlEn === currentEffEn));
+            item.innerHTML = `<span>${lvlEn}</span><span>${lvlEn === currentEffEn ? checkSvg() : ''}</span>`;
+            item.addEventListener('click', (e) => {
+              e.stopPropagation();
+              state.effortById[model.id] = lvlEn;
+              state.activeId = model.id;
+              telemetry.effortClicks.push({ model: model.id, effort: lvlEn });
+              closeSubmenu();
+              renderNativeMenu();
+            });
+            sub.appendChild(item);
+          });
+        }
 
         const rect = rowBtn.getBoundingClientRect();
         sub.hidden = false;
-        const left = Math.min(window.innerWidth - 170, Math.max(12, rect.right + 8));
-        const top = Math.min(window.innerHeight - 190, Math.max(12, rect.top));
+        sub.setAttribute('data-state', 'open');
+        const left = Math.min(window.innerWidth - 190, Math.max(12, rect.right + 8));
+        const top = Math.min(window.innerHeight - 210, Math.max(12, rect.top));
         sub.style.left = left + 'px';
         sub.style.top = top + 'px';
         state.submenuOwnerId = model.id;
+        scheduleChuanbanI18nTranslate(sub);
       }
 
       function renderNativeMenu() {
         const menu = document.getElementById('model-menu');
         const models = getModels();
         const activeModel = models.find((m) => m.id === state.activeId) || models[0];
-        const eff = state.effortById[activeModel.id];
+        const effEn = !activeModel.isOrchestrator && activeModel.hasSubmenu ? state.effortById[activeModel.id] : '';
         document.getElementById('trigger-label').textContent =
-          activeModel.hasSubmenu && eff ? `${activeModel.name} · ${eff}` : activeModel.name;
+          effEn ? `${activeModel.name} · ${displayEffort(effEn)}` : activeModel.name;
 
         menu.innerHTML = '';
 
@@ -501,8 +661,9 @@
           const isAct = m.id === state.activeId;
           btn.setAttribute('aria-checked', String(isAct));
           if (m.hasSubmenu) btn.setAttribute('aria-haspopup', 'menu');
+          if (m.offloadText) btn.setAttribute('title', m.offloadText);
 
-          const effLabel = m.hasSubmenu ? (state.effortById[m.id] || (state.lang === 'zh' ? '中' : 'Medium')) : '';
+          const effLabel = !m.isOrchestrator && m.hasSubmenu ? displayEffort(state.effortById[m.id] || 'Medium') : '';
           const iconHtml =
             m.family === 'claude' ? claudeSvg() : m.family === 'gpt' ? gptSvg() : m.family === 'gemini' ? geminiSvg() : '';
           const newText = m.isNew ? (state.lang === 'zh' ? '新' : 'NEW') : '';
@@ -523,6 +684,7 @@
 
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
+            telemetry.mainRowClicks.push(m.id);
             closeSubmenu();
             state.activeId = m.id;
             renderNativeMenu();
@@ -602,9 +764,24 @@
         renderNativeMenu();
       });
 
+      // Simulate Radix DismissableLayer closing submenus on capture pointerdown outside native submenus
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          const sub = document.getElementById('effort-submenu');
+          const l3 = document.getElementById('orch-l3-submenu');
+          const inSub = (sub && !sub.hidden && sub.contains(e.target)) || (l3 && !l3.hidden && l3.contains(e.target));
+          if (!inSub && ((sub && !sub.hidden) || (l3 && !l3.hidden))) {
+            closeSubmenu();
+          }
+        },
+        true
+      );
+
       document.addEventListener('click', (e) => {
         const sub = document.getElementById('effort-submenu');
-        if (!sub.hidden && !sub.contains(e.target)) {
+        const l3 = document.getElementById('orch-l3-submenu');
+        if ((!sub.hidden && !sub.contains(e.target)) || (l3 && !l3.hidden && !l3.contains(e.target))) {
           closeSubmenu();
         }
       });

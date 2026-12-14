@@ -1,5 +1,5 @@
 /**
- * Antigravity Periodic Model Picker (v1.5.1)
+ * Antigravity Periodic Model Picker (v1.5.2)
  * Transforms Antigravity 2.0's native model selector popover into an interactive
  * 118-element Periodic Table model picker while keeping Orchestrator, Claude/GPT,
  * and native footer/submenu controls intact.
@@ -10,7 +10,7 @@
 (function initPeriodicModelPicker(ctxArg, bootArg) {
   'use strict';
 
-  var PLUGIN_VERSION = '1.5.1';
+  var PLUGIN_VERSION = '1.5.2';
   var STORAGE_VIEW_KEY = 'ag_pt_view';
   var STORAGE_SCALE_KEY = 'ag_pt_scale_v2';
   var GLOBAL_CLEANUP_KEY = '__ag_periodic_picker_cleanup';
@@ -374,13 +374,86 @@
     return effort;
   }
 
+  function normalizeEffortKey(label) {
+    var clean = normalizeText(String(label || '').replace(/[✓✔]/g, ''))
+      .replace(/[_-]+/g, ' ')
+      .toLowerCase();
+    if (!clean) return '';
+    if (/^(?:最低|minimal|min)(?:\b|\s|·|\(|$)/i.test(clean)) return 'minimal';
+    if (/^(?:低|low|lo)(?:\b|\s|·|\(|$)/i.test(clean)) return 'low';
+    if (/^(?:中等|中|medium|med)(?:\b|\s|·|\(|$)/i.test(clean)) return 'medium';
+    if (/^(?:高|high|hi)(?:\b|\s|·|\(|$)/i.test(clean)) return 'high';
+    if (/^(?:超高|极高|extra\s+high|xhigh|x\s+high|xh|extra)(?:\b|\s|·|\(|$)/i.test(clean)) return 'extra-high';
+    if (/^(?:最高|max|maximum)(?:\b|\s|·|\(|$)/i.test(clean)) return 'max';
+    return '';
+  }
+
+  var EFFORT_DISPLAY_LABELS = {
+    zh: {
+      minimal: '最低',
+      low: '低',
+      medium: '中',
+      high: '高',
+      'extra-high': '超高',
+      max: '最高'
+    },
+    en: {
+      minimal: 'Minimal',
+      low: 'Low',
+      medium: 'Medium',
+      high: 'High',
+      'extra-high': 'Extra High',
+      max: 'Max'
+    }
+  };
+
+  function formatEffortMenuLabel(rawLabel, lang) {
+    var cleaned = normalizeText(String(rawLabel || '').replace(/[✓✔]/g, ''));
+    if (!cleaned) return '';
+    var key = normalizeEffortKey(cleaned);
+    if (!key) return cleaned;
+    var loc = lang === 'zh' ? 'zh' : 'en';
+    var base = EFFORT_DISPLAY_LABELS[loc][key] || cleaned;
+    var mSuffix = cleaned.match(/(\s*[(（][^()（）]+[)）])\s*$/);
+    return mSuffix && mSuffix[1] ? base + mSuffix[1] : base;
+  }
+
+  function effortItemsMatch(cand, target) {
+    if (!cand || !target) return false;
+    var candKey = cand.effortKey || normalizeEffortKey(cand.label);
+    var targetKey = target.effortKey || normalizeEffortKey(target.label);
+    if (candKey && targetKey) {
+      return candKey === targetKey;
+    }
+    var candNorm = normalizeText(cand.label).toLowerCase();
+    var targetNorm = normalizeText(target.label).toLowerCase();
+    return Boolean(candNorm && targetNorm && candNorm === targetNorm);
+  }
+
+  function findMatchingEffortItem(items, targetItem) {
+    if (!items || !items.length || !targetItem) return null;
+    for (var i = 0; i < items.length; i++) {
+      if (effortItemsMatch(items[i], targetItem)) return items[i];
+    }
+    var targetKey = targetItem.effortKey || normalizeEffortKey(targetItem.label);
+    if (
+      !targetKey &&
+      typeof targetItem.index === 'number' &&
+      targetItem.siblingCount > 0 &&
+      items.length === targetItem.siblingCount &&
+      items[targetItem.index]
+    ) {
+      return items[targetItem.index];
+    }
+    return null;
+  }
+
   function getEffortLevel(label) {
-    var key = normalizeText(label).toLowerCase().replace(/\s+/g, ' ');
-    if (!key) return 0;
-    if (/^(?:最低|Minimal|低|Low)(?:\b|\s|$)/i.test(key)) return 1;
-    if (/^(?:中|Medium)(?:\b|\s|$)/i.test(key)) return 2;
-    if (/^(?:高|High)(?:\b|\s|$)/i.test(key)) return 3;
-    if (/^(?:超高|最高|Extra\s+High|XHigh|Max)(?:\b|\s|$)/i.test(key)) return 4;
+    var key = normalizeEffortKey(label);
+    if (key === 'minimal' || key === 'low') return 1;
+    if (key === 'medium') return 2;
+    if (key === 'high') return 3;
+    if (key === 'extra-high' || key === 'max') return 4;
     return 0;
   }
 
@@ -1713,6 +1786,23 @@
   var EFFORT_ITEM_PREFIX_RE =
     /^(?:最低|低|中|高|超高|最高|Minimal|Low|Medium|High|Extra\s+High|XHigh|Max)(?:\b|\s|·|\(|$)/i;
 
+  function isElementLiveInOpenMenu(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.hidden) return false;
+    if (el.getAttribute) {
+      if (el.getAttribute('aria-hidden') === 'true') return false;
+      if (el.getAttribute('data-state') === 'closed') return false;
+      if (el.getAttribute('aria-disabled') === 'true') return false;
+    }
+    if (el.closest && el.closest('[hidden], [aria-hidden="true"], [data-state="closed"]')) return false;
+    if (typeof getComputedStyle === 'function') {
+      try {
+        if (getComputedStyle(el).display === 'none') return false;
+      } catch (e) {}
+    }
+    return true;
+  }
+
   function findNativeSubmenu(popoverEl, allowModelSubmenu, excludeMenuEl) {
     if (!doc || !doc.querySelectorAll) return null;
     var selectors =
@@ -1760,10 +1850,13 @@
 
         if (KNOWN_FAMILY_REGEX.test(label)) modelFamilyHits++;
         if (EFFORT_ITEM_PREFIX_RE.test(label)) {
+          var cleanEffortLabel = normalizeText(label.replace(/[✓✔]/g, ''));
           effortItems.push({
             el: itemEl,
-            label: normalizeText(label.replace(/[✓✔]/g, '')),
-            isChecked: isChecked
+            label: cleanEffortLabel,
+            effortKey: normalizeEffortKey(cleanEffortLabel),
+            isChecked: isChecked,
+            index: effortItems.length
           });
         } else if (allowModelSubmenu && !isUtilityOrFooterText(label)) {
           var attrLbl = itemEl.getAttribute('data-model-label') || itemEl.getAttribute('aria-label') || '';
@@ -1801,6 +1894,9 @@
       }
 
       if (!effortMatch && effortItems.length >= 2 && modelFamilyHits < 2) {
+        for (var ei = 0; ei < effortItems.length; ei++) {
+          effortItems[ei].siblingCount = effortItems.length;
+        }
         effortMatch = { menuEl: m, kind: 'effort', items: effortItems };
         break;
       }
@@ -2138,7 +2234,7 @@
     }
 
     function selectHarvestedEffort(item) {
-      if (item.el && item.el.isConnected) {
+      if (isElementLiveInOpenMenu(item.el)) {
         var itemRect = typeof item.el.getBoundingClientRect === 'function' ? item.el.getBoundingClientRect() : null;
         clickNativeElementExactlyOnce(item.el, itemRect);
         closeEffortContextMenu(state, { skipLeave: true });
@@ -2146,49 +2242,32 @@
       }
       // Hide menu immediately for responsive feedback while auto-reopening native submenu
       menuEl.style.setProperty('display', 'none');
-      // Auto-reopen fallback if Radix closed the native submenu in the meantime
       triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
-      var picked = false;
-      function tryPickReopened() {
-        if (picked) return true;
-        var sub = findNativeEffortSubmenu(popoverEl);
-        if (!sub) return false;
-        for (var k = 0; k < sub.items.length; k++) {
-          if (sub.items[k].label === item.label) {
-            picked = true;
+      waitForNativeSubmenu({
+        allowModelSubmenu: false,
+        excludeMenuEl: null,
+        triggerElForKb: modelEntry.el,
+        ticks: [16, 60, 140, 260, 420],
+        retriggerHover: function () {
+          triggerNativeSubmenuOpen(modelEntry.el, triggerEl, popoverEl);
+        },
+        accept: function (sub) {
+          return Boolean(findMatchingEffortItem(sub.items, item));
+        },
+        onFound: function (sub) {
+          var target = findMatchingEffortItem(sub.items, item);
+          if (target && target.el) {
             var rRect =
-              typeof sub.items[k].el.getBoundingClientRect === 'function'
-                ? sub.items[k].el.getBoundingClientRect()
-                : null;
-            clickNativeElementExactlyOnce(sub.items[k].el, rRect);
-            closeEffortContextMenu(state, { skipLeave: true });
-            return true;
+              typeof target.el.getBoundingClientRect === 'function' ? target.el.getBoundingClientRect() : null;
+            clickNativeElementExactlyOnce(target.el, rRect);
           }
-        }
-        return false;
-      }
-      if (tryPickReopened()) return;
-      var retries = [20, 60, 120, 200];
-      for (var r = 0; r < retries.length; r++) {
-        (function (delay) {
-          activeEffortTimers.push(
-            setTimeout(function () {
-              if (picked) return;
-              if (delay === 120) {
-                triggerNativeSubmenuKeyboardFallback(modelEntry.el);
-              }
-              tryPickReopened();
-            }, delay)
-          );
-        })(retries[r]);
-      }
-      activeEffortTimers.push(
-        setTimeout(function () {
-          if (picked) return;
           closeEffortContextMenu(state, { skipLeave: true });
-          activateNativeRow(modelEntry.el, triggerEl, popoverEl, false);
-        }, 260)
-      );
+        },
+        onTimeout: function () {
+          // Never fall back to activateNativeRow(modelEntry.el), which resets effort to default Medium
+          closeEffortContextMenu(state, { skipLeave: true });
+        }
+      });
     }
 
     var activeWaitTimers = [];
@@ -2265,7 +2344,12 @@
             var m = tryMatch();
             if (m) succeed(m);
           });
-          subObs.observe(obsRoot, { childList: true, subtree: true });
+          subObs.observe(obsRoot, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['hidden', 'data-state', 'aria-hidden', 'style']
+          });
           activeWaitObservers.push(subObs);
         } catch (eMut) {}
       }
@@ -2295,12 +2379,17 @@
     }
 
     function buildEffortOptionButton(boundItem, onClickPick) {
+      var displayLabel = formatEffortMenuLabel(boundItem.label, lang);
+      var effortKey = boundItem.effortKey || normalizeEffortKey(boundItem.label);
       var optBtn = createEl('button', 'ag-pt-effort-item' + (boundItem.isChecked ? ' is-active' : ''));
       optBtn.type = 'button';
-      optBtn.setAttribute('data-ag-pt-effort-label', boundItem.label);
+      optBtn.setAttribute('data-ag-pt-effort-label', displayLabel);
+      if (effortKey) {
+        optBtn.setAttribute('data-ag-pt-effort-key', effortKey);
+      }
 
       var itemMain = createEl('span', 'ag-pt-effort-item-main');
-      itemMain.appendChild(createEl('span', 'ag-pt-effort-item-label', boundItem.label));
+      itemMain.appendChild(createEl('span', 'ag-pt-effort-item-label', displayLabel));
       if (boundItem.isChecked) {
         itemMain.appendChild(createEl('span', 'ag-pt-effort-check', '✓'));
       }
@@ -2331,12 +2420,9 @@
     function ensureLevel2ModelItem(modelItem, parentModelSub, onReady, onFail) {
       if (
         modelItem &&
-        modelItem.el &&
-        modelItem.el.isConnected &&
+        isElementLiveInOpenMenu(modelItem.el) &&
         parentModelSub &&
-        parentModelSub.menuEl &&
-        parentModelSub.menuEl.isConnected &&
-        (!parentModelSub.menuEl.getAttribute || parentModelSub.menuEl.getAttribute('data-state') !== 'closed')
+        isElementLiveInOpenMenu(parentModelSub.menuEl)
       ) {
         onReady(modelItem, parentModelSub);
         return;
@@ -2349,8 +2435,16 @@
 
       function pickMatchFromL2(freshL2) {
         if (!freshL2 || freshL2.kind !== 'models' || !freshL2.items || freshL2.items.length === 0) return null;
+        var targetName = normalizeText(modelItem.label).toLowerCase();
         for (var fi = 0; fi < freshL2.items.length; fi++) {
-          if (freshL2.items[fi].label === modelItem.label) return freshL2.items[fi];
+          if (normalizeText(freshL2.items[fi].label).toLowerCase() === targetName) return freshL2.items[fi];
+        }
+        if (modelItem.element && modelItem.element.sym) {
+          for (var si = 0; si < freshL2.items.length; si++) {
+            if (freshL2.items[si].element && freshL2.items[si].element.sym === modelItem.element.sym) {
+              return freshL2.items[si];
+            }
+          }
         }
         return freshL2.items.length === 1 ? freshL2.items[0] : null;
       }
@@ -2383,7 +2477,7 @@
     }
 
     function selectHarvestedLevel3Effort(item, parentModelItem, parentModelSub) {
-      if (item.el && item.el.isConnected) {
+      if (isElementLiveInOpenMenu(item.el)) {
         var itemRect = typeof item.el.getBoundingClientRect === 'function' ? item.el.getBoundingClientRect() : null;
         clickNativeElementExactlyOnce(item.el, itemRect);
         closeEffortContextMenu(state, { skipLeave: true });
@@ -2399,25 +2493,19 @@
             allowModelSubmenu: false,
             excludeMenuEl: liveL2.menuEl,
             triggerElForKb: liveItem.el,
+            ticks: [16, 60, 140, 260, 420],
             retriggerHover: function () {
               triggerNestedSubmenuOpen(liveItem.el);
             },
             accept: function (l3) {
-              for (var li = 0; li < l3.items.length; li++) {
-                if (l3.items[li].label === item.label) return true;
-              }
-              return false;
+              return Boolean(findMatchingEffortItem(l3.items, item));
             },
             onFound: function (l3) {
-              for (var li = 0; li < l3.items.length; li++) {
-                if (l3.items[li].label === item.label) {
-                  var rRect =
-                    typeof l3.items[li].el.getBoundingClientRect === 'function'
-                      ? l3.items[li].el.getBoundingClientRect()
-                      : null;
-                  clickNativeElementExactlyOnce(l3.items[li].el, rRect);
-                  break;
-                }
+              var target = findMatchingEffortItem(l3.items, item);
+              if (target && target.el) {
+                var rRect =
+                  typeof target.el.getBoundingClientRect === 'function' ? target.el.getBoundingClientRect() : null;
+                clickNativeElementExactlyOnce(target.el, rRect);
               }
               closeEffortContextMenu(state, { skipLeave: true });
             },
@@ -2582,7 +2670,9 @@
             if (boundModel.effort || boundModel.hasSubmenu) {
               var tailWrap = createEl('span', 'ag-pt-effort-item-tail');
               if (boundModel.effort) {
-                tailWrap.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--effort', boundModel.effort));
+                tailWrap.appendChild(
+                  createEl('span', 'ag-pt-badge ag-pt-badge--effort', formatTileEffort(boundModel.effort, lang))
+                );
               }
               if (boundModel.hasSubmenu) {
                 var chev = createEl('span', 'ag-pt-effort-chevron', '›');
@@ -4498,6 +4588,8 @@
       getElectronShells: getElectronShells,
       formatAtomicMass: formatAtomicMass,
       formatTileEffort: formatTileEffort,
+      normalizeEffortKey: normalizeEffortKey,
+      formatEffortMenuLabel: formatEffortMenuLabel,
       formatEffortSubscript: formatEffortSubscript,
       extractEffortFromFragment: extractEffortFromFragment,
       extractOffloadModelsFromText: extractOffloadModelsFromText,

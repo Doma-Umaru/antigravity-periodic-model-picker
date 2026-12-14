@@ -1,6 +1,6 @@
 # Antigravity Periodic Model Picker（模型元素周期表插件）
 
-[![Version](https://img.shields.io/badge/version-1.5.1-3D6470.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.5.2-3D6470.svg)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-4ade80.svg)](#)
 
@@ -13,9 +13,9 @@
 - **完整 118 号标准元素周期表**：
   - 默认以 **1–18 前三周期精简视图** 打开，开放的元素模型（如 `Gemini 4 Hydrogen (H)`、`Gemini 4 Carbon (C)`、`Gemini 4 Neon (Ne)`，以及未来更高周期的 `Argon` / `Titanium` / `Gold` 等）会自动在对应原子序数格内按化学族系立体发光高亮，其余未解锁元素附带化学族系微色带；切到 `1–118` 全表时采用懒挂载扩展模板与视口一体化避让，零卡顿且无底部留白。
   - **1–3 周期中庭检视卡（第 3–12 列空腔）**：左侧元素方块顶部停靠状态徽章，内部含原子序数、元素符号、中英文名及 **5 位有效数字 IUPAC 原子量**（`1.0080` / `20.180` / `[294]`）；右侧针对周期表元素渲染贴右边框半出画 **玻尔电子壳层 + 元素简称原子核 SVG**，针对编排器展示 **双模型化学反应式 + 右下角单字母思考强度角标**（如 `Neₓ + Hₘ`、`Opusₕ + Hₘ`），针对独立 `Claude` 模型展示精简水印（如 `Opus 5.5` / `Sonnet 5.5`），底部搭配高对比 `<kbd>` 键帽提示。
-- **左键直选 · 右键调整思考深度与编排模型（v1.5.1 丝滑重构）**：
+- **左键直选 · 右键调整思考深度与编排模型（v1.5.2 丝滑防竞态）**：
   - **左键单击**已解锁元素或底部停靠栏模型，直接切换为该模型。
-  - **右键单击**任意模型，在弹窗内智能避让边缘弹出实色二级菜单（靠近右边缘自动左翻、靠近底边缘自动上翻，不裁切、不遮挡），搭配 **右侧 4 阶量子能级光点阵（`● ○ ○ ○` → `● ● ● ●`）**，依托事件护盾与 `MutationObserver` 即时收割原生档位（如 `最低 / 低 / 中 / 高 / 超高`），弹出期间自动锁定检视卡防止滑过其他元素误切；右键「编排器」可无缝展开多级 `编排模型` → `思考深度`（支持 `← 返回`），绝不触发二次周期表套娃。
+  - **右键单击**任意模型，在弹窗内智能避让边缘弹出实色二级菜单（靠近右边缘自动左翻、靠近底边缘自动上翻，不裁切、不遮挡），搭配 **右侧 4 阶量子能级光点阵（`● ○ ○ ○` → `● ● ● ●`）**，依托事件护盾、`MutationObserver` 与标准语义键归一化即时收割原生档位（自动锁定当前中英 UI 显示且免疫异步汉化竞态，绝不误触默认中档），弹出期间自动锁定检视卡防止滑过其他元素误切；右键「编排器」可无缝展开多级 `编排模型` → `思考深度`（支持 `← 返回`），绝不触发二次周期表套娃。
 - **编排器与非元素模型停靠区**：
   - `Orchestrator / 编排器`、`Claude Opus`、`Claude Sonnet`、`GPT` 等非元素系列自动收纳于周期表下方停靠区（带模型家族主题描边点缀，编排器附带关联元素角标如 `Ne`），既不挤占元素格子，也保证零遗漏。
 - **双维度瞬切与原生主题融合**：
@@ -55,7 +55,7 @@ node install.mjs uninstall
 
 ### 方式二：直接下载 Release 压缩包
 
-1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.5.1.zip`）。
+1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.5.2.zip`）。
 2. 解压到本地任意目录后，在该目录打开终端并执行：
 
 ```bash
