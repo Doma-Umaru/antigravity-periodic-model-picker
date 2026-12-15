@@ -1,10 +1,15 @@
 {
   "name": "antigravity-periodic-model-picker",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Interactive 118-element Periodic Table model selector plugin for Google Antigravity 2.0 (via chuanban-antigravity-theme-patch user slot).",
   "type": "module",
   "license": "MIT",
   "author": "Doma-Umaru",
+  "homepage": "https://doma-umaru.github.io/antigravity-periodic-model-picker/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Doma-Umaru/antigravity-periodic-model-picker.git"
+  },
   "engines": {
     "node": ">=18.0.0"
   },

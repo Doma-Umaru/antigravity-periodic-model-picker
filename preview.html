@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Antigravity Periodic Model Picker — Interactive Preview</title>
+  <meta name="description" content="Interactive 118-element IUPAC Periodic Table model selector plugin for Google Antigravity 2.0 — Live Playable Demo." />
+  <title>Antigravity Periodic Model Picker · v1.6.0 Live Demo</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317181c'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%237cc4fa' stroke-width='1.5' stroke-opacity='0.55'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%237cc4fa'/%3E%3Ccircle cx='25' cy='10' r='2.2' fill='%234ade80'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./periodic-model-picker.css" />
   <style>
     :root {
@@ -33,7 +35,9 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background: var(--background);
+      background:
+        radial-gradient(ellipse 68% 44% at 50% 18%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 72%),
+        var(--background);
       color: var(--foreground);
       font-family: "Google Sans Flex", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       display: flex;
@@ -47,9 +51,10 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 20px;
+      padding: 10px 20px;
       border-bottom: 1px solid var(--border);
-      background: color-mix(in srgb, var(--popover) 85%, transparent);
+      background: color-mix(in srgb, var(--popover) 88%, transparent);
+      backdrop-filter: blur(10px);
     }
 
     .demo-toolbar-title {
@@ -58,29 +63,60 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .demo-ver-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+      background: color-mix(in srgb, var(--primary) 12%, transparent);
+      color: var(--primary);
     }
 
     .demo-toolbar-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      align-items: center;
+      gap: 7px;
     }
 
-    .demo-btn {
+    .demo-btn,
+    .demo-link {
       appearance: none;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--foreground);
-      font-size: 12px;
+      font-family: inherit;
+      font-size: 11.5px;
       font-weight: 500;
-      padding: 6px 11px;
+      padding: 5.5px 10px;
       border-radius: 7px;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+
+    .demo-btn:hover,
+    .demo-link:hover {
+      border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
     }
 
     .demo-btn.is-on {
       border-color: var(--primary);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+
+    .demo-link--repo {
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+      background: color-mix(in srgb, var(--primary) 8%, var(--card));
     }
 
     .demo-stage {
@@ -89,13 +125,13 @@
       flex-direction: column;
       align-items: center;
       justify-content: flex-end;
-      padding: 28px 16px 40px;
+      padding: 24px 16px 26px;
       position: relative;
     }
 
     .demo-greeting {
       position: absolute;
-      top: 14%;
+      top: 10%;
       text-align: center;
       opacity: 0.65;
       pointer-events: none;
@@ -110,7 +146,40 @@
 
     .demo-composer-wrap {
       position: relative;
-      width: min(680px, calc(100vw - 32px));
+      width: min(736px, calc(100vw - 28px));
+    }
+
+    .demo-guide {
+      margin-top: 9px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--muted-foreground);
+    }
+
+    .demo-guide-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2.5px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--popover) 70%, transparent);
+      white-space: nowrap;
+    }
+
+    .demo-guide kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 4.5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
     }
 
     .demo-composer {
@@ -160,7 +229,7 @@
     .demo-popper-wrapper {
       position: fixed;
       left: 50%;
-      bottom: 132px;
+      bottom: 186px;
       transform: translate3d(-50%, 0, 0);
       z-index: 50;
     }
@@ -316,13 +385,21 @@
   <div class="demo-toolbar">
     <div class="demo-toolbar-title">
       <span>⚛</span>
-      <span>Antigravity Periodic Model Picker — 离线交互预览</span>
+      <span id="demo-brand-title">Antigravity Periodic Model Picker</span>
+      <span class="demo-ver-badge">v1.6.0 Live Demo</span>
     </div>
     <div class="demo-toolbar-actions">
       <button class="demo-btn is-on" id="btn-toggle-popover" type="button">关闭/打开选模型弹窗</button>
       <button class="demo-btn is-on" id="btn-toggle-theme" type="button">主题: 深色</button>
       <button class="demo-btn is-on" id="btn-toggle-lang" type="button">语言: 中文</button>
       <button class="demo-btn" id="btn-toggle-future" type="button">模拟未来更多元素模型</button>
+      <button class="demo-btn" id="btn-reset-demo" type="button">重置演示数据</button>
+      <a
+        class="demo-link demo-link--repo"
+        href="https://github.com/Doma-Umaru/antigravity-periodic-model-picker"
+        target="_blank"
+        rel="noopener noreferrer"
+      >GitHub ↗</a>
     </div>
   </div>
 
@@ -351,8 +428,15 @@
             <span id="trigger-label">编排器 Gemini 4 Neon · 超高</span>
             <span>⌄</span>
           </button>
-          <span style="font-size: 11px; color: var(--muted-foreground);">左键点击模型直接切换，右键点击模型弹出思考深度二级菜单</span>
+          <span id="composer-hint" style="font-size: 11px; color: var(--muted-foreground);">左键切换模型 · 右键选思考深度 / 📌 钉选配方 · 直接键入符号直切</span>
         </div>
+      </div>
+
+      <div class="demo-guide" id="demo-guide" aria-label="Interactive features guide">
+        <span class="demo-guide-item" id="guide-kb"><kbd>ne4</kbd> <kbd>h1</kbd> + <kbd>Enter</kbd> 符号直切</span>
+        <span class="demo-guide-item" id="guide-tab"><kbd>Tab</kbd> 翻转物理档案与编年史</span>
+        <span class="demo-guide-item" id="guide-ar">悬停 <kbd>18 Ar</kbd> 历史归档 · <kbd>101 Md</kbd> 门捷列夫冠名</span>
+        <span class="demo-guide-item" id="guide-skin">切换 <kbd>📜 1869 手稿</kbd> · 开启 <kbd>☢ 热力</kbd></span>
       </div>
     </div>
   </div>
@@ -727,6 +811,55 @@
         menu.appendChild(card);
       }
 
+      function positionDemoPopover() {
+        const wrap = document.getElementById('popper-wrapper');
+        const comp = document.querySelector('.demo-composer');
+        if (!wrap || !comp) return;
+        const r = comp.getBoundingClientRect();
+        if (r && r.top > 0) {
+          wrap.style.bottom = Math.max(120, Math.round(window.innerHeight - r.top + 12)) + 'px';
+        }
+      }
+
+      function syncDemoChromeI18n() {
+        const zh = state.lang === 'zh';
+        document.getElementById('btn-toggle-popover').textContent = zh ? '关闭/打开选模型弹窗' : 'Toggle Picker';
+        document.getElementById('btn-toggle-theme').textContent = zh
+          ? state.dark
+            ? '主题: 深色'
+            : '主题: 浅色'
+          : state.dark
+            ? 'Theme: Dark'
+            : 'Theme: Light';
+        document.getElementById('btn-toggle-lang').textContent = zh ? '语言: 中文' : 'Language: EN';
+        document.getElementById('btn-toggle-future').textContent = zh ? '模拟未来更多元素模型' : 'Simulate Future Elements';
+        document.getElementById('btn-reset-demo').textContent = zh ? '重置演示数据' : 'Reset Demo';
+        document.getElementById('greeting-text').textContent = zh
+          ? '很高兴见到你，接下来做什么？'
+          : 'Welcome back. What shall we build next?';
+        document.getElementById('composer-placeholder').textContent = zh
+          ? '众所周知你们是以元素周期表命名模型的，点击下方模型按钮切换或预览周期表选模型弹窗...'
+          : 'Try clicking elements, right-clicking for reasoning effort, typing "ne4" + Enter, or flipping Physics Archive with Tab...';
+        document.getElementById('composer-hint').textContent = zh
+          ? '左键切换模型 · 右键选思考深度 / 📌 钉选配方 · 直接键入符号直切'
+          : 'Left-click to switch · Right-click for effort & 📌 pin · Type symbols to summon';
+        document.getElementById('guide-kb').innerHTML = zh
+          ? '<kbd>ne4</kbd> <kbd>h1</kbd> + <kbd>Enter</kbd> 符号直切'
+          : '<kbd>ne4</kbd> <kbd>h1</kbd> + <kbd>Enter</kbd> Symbol Summon';
+        document.getElementById('guide-tab').innerHTML = zh
+          ? '<kbd>Tab</kbd> 翻转物理档案与编年史'
+          : '<kbd>Tab</kbd> Physics Archive & Chronicles';
+        document.getElementById('guide-ar').innerHTML = zh
+          ? '悬停 <kbd>18 Ar</kbd> 历史归档 · <kbd>101 Md</kbd> 门捷列夫冠名'
+          : 'Hover <kbd>18 Ar</kbd> Retired · <kbd>101 Md</kbd> Mendeleev';
+        document.getElementById('guide-skin').innerHTML = zh
+          ? '切换 <kbd>📜 1869 手稿</kbd> · 开启 <kbd>☢ 热力</kbd>'
+          : 'Try <kbd>📜 1869 MS</kbd> Skin · <kbd>☢ Heat</kbd>';
+        requestAnimationFrame(positionDemoPopover);
+      }
+
+      window.addEventListener('resize', positionDemoPopover);
+
       document.getElementById('model-trigger').addEventListener('click', () => {
         state.open = !state.open;
         document.getElementById('popper-wrapper').hidden = !state.open;
@@ -739,22 +872,20 @@
         closeSubmenu();
       });
 
-      document.getElementById('btn-toggle-theme').addEventListener('click', (e) => {
+      document.getElementById('btn-toggle-theme').addEventListener('click', () => {
         state.dark = !state.dark;
         document.body.classList.toggle('dark', state.dark);
         document.documentElement.setAttribute('data-ag-theme-mode', state.dark ? 'dark' : 'light');
         document.body.setAttribute('data-agy-theme', state.dark ? 'dark' : 'light');
-        e.currentTarget.textContent = state.dark ? '主题: 深色' : '主题: 浅色';
+        syncDemoChromeI18n();
+      positionDemoPopover();
       });
 
-      document.getElementById('btn-toggle-lang').addEventListener('click', (e) => {
+      document.getElementById('btn-toggle-lang').addEventListener('click', () => {
         state.lang = state.lang === 'zh' ? 'en' : 'zh';
         document.documentElement.setAttribute('data-ag-lang', state.lang === 'zh' ? 'zh-CN' : 'en');
-        e.currentTarget.textContent = state.lang === 'zh' ? '语言: 中文' : 'Language: EN';
-        document.getElementById('greeting-text').textContent =
-          state.lang === 'zh'
-            ? '很高兴见到你，接下来做什么？'
-            : 'Welcome back. What shall we build next?';
+        syncDemoChromeI18n();
+      positionDemoPopover();
         renderNativeMenu();
       });
 
@@ -763,6 +894,18 @@
         e.currentTarget.classList.toggle('is-on', state.future);
         renderNativeMenu();
       });
+
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (k.startsWith('ag_pt_')) localStorage.removeItem(k);
+          });
+        } catch {}
+        window.location.reload();
+      });
+
+      syncDemoChromeI18n();
+      positionDemoPopover();
 
       // Simulate Radix DismissableLayer closing submenus on capture pointerdown outside native submenus
       document.addEventListener(

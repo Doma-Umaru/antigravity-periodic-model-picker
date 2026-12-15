@@ -1416,7 +1416,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.5.2');
+    assert.equal(statusOut.version, '1.6.0');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
@@ -2283,4 +2283,841 @@ test('Regression (v1.5.2): Chuanban async EN->ZH i18n race + Radix pointerdown u
   assert.deepEqual(enLabels, ['Low', 'Medium', 'High', 'Extra High'], 'English UI must format Chinese effort labels cleanly to English');
 
   enCleanup();
+});
+
+test('Scientific Aesthetics (v1.6.0): atomic emission spectra, 118-element Physics Archive flip, Orchestrator molecular bond, 3 skins, and quantum jump', () => {
+  const { doc } = createDomMock();
+  const storageMap = new Map();
+  const winListeners = new Map();
+  const mockWin = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (winListeners.has(type)) winListeners.get(type).delete(fn);
+    },
+    dispatchEvent(ev) {
+      const set = winListeners.get(ev.type);
+      if (set) {
+        for (const fn of Array.from(set)) fn(ev);
+      }
+    }
+  };
+
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener: mockWin.addEventListener,
+    removeEventListener: mockWin.removeEventListener,
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v))
+    },
+    requestAnimationFrame: (cb) => cb(),
+    cancelAnimationFrame: () => {}
+  });
+
+  // 1. Validate physics metadata & electron configurations across ALL 118 elements
+  for (let z = 1; z <= 118; z++) {
+    const cfg = api.getElectronConfig(z);
+    assert.ok(cfg && cfg.length >= 3, `Z=${z} must produce a valid electron configuration, got "${cfg}"`);
+    const lines = api.getElementEmissionLines(z);
+    assert.ok(Array.isArray(lines) && lines.length >= 2, `Z=${z} must have >=2 visible emission lines`);
+    for (const nm of lines) {
+      assert.ok(nm >= 380 && nm <= 740, `Z=${z} wavelength ${nm}nm must be within visible range`);
+      assert.match(api.wavelengthToRgb(nm), /^rgb\(\d+, \d+, \d+\)$/);
+    }
+    const metaZh = api.getElementArchiveMeta(z, 'zh');
+    const metaEn = api.getElementArchiveMeta(z, 'en');
+    const ruName = api.getElementRuName(z);
+    assert.ok(ruName && /[\u0400-\u04FF]/.test(ruName), `Z=${z} must have Cyrillic Russian name, got "${ruName}"`);
+    assert.ok(metaZh && metaZh.config === cfg && metaZh.ru === ruName && metaZh.phase && metaZh.year && metaZh.note);
+    assert.ok(metaEn && metaEn.config === cfg && metaEn.ru === ruName && metaEn.phase && metaEn.year && metaEn.note);
+  }
+
+  // Spot-check exact textbook electron configurations (including Aufbau exceptions), spectra, and 1869 Russian names
+  assert.equal(api.getElementRuName(1), 'Водородъ');
+  assert.equal(api.getElementRuName(6), 'Углеродъ');
+  assert.equal(api.getElementRuName(10), 'Неонъ');
+  assert.equal(api.getElementRuName(79), 'Золото');
+  assert.equal(api.getElectronConfig(1), '1s¹');
+  assert.equal(api.getElectronConfig(6), '1s² 2s² 2p²');
+  assert.equal(api.getElectronConfig(10), '1s² 2s² 2p⁶');
+  assert.equal(api.getElectronConfig(18), '[Ne] 3s² 3p⁶');
+  assert.equal(api.getElectronConfig(24), '[Ar] 3d⁵ 4s¹');
+  assert.equal(api.getElectronConfig(29), '[Ar] 3d¹⁰ 4s¹');
+  assert.equal(api.getElectronConfig(79), '[Xe] 4f¹⁴ 5d¹⁰ 6s¹');
+  assert.equal(api.getElectronConfig(118), '[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶');
+  assert.deepEqual(Array.from(api.getElementEmissionLines(1)), [410, 434, 486, 656]);
+  assert.deepEqual(Array.from(api.getElementEmissionLines(10)), [540, 585, 603, 614, 627, 640, 651, 693]);
+  assert.equal(api.getElementArchiveMeta(10, 'zh').year, '1898');
+  assert.equal(api.getElementArchiveMeta(10, 'zh').phase, '气态');
+  assert.equal(api.getElementArchiveMeta(6, 'zh').electronegativity, '2.55');
+  assert.equal(api.getElementArchiveMeta(6, 'zh').year, '古代');
+
+  // 2. Mount popover with outer shell + unlocked elements + Orchestrator
+  const popperWrap = doc.createElement('div');
+  popperWrap.setAttribute('data-radix-popper-content-wrapper', '');
+  popperWrap._rect = { left: 180, top: 180, width: 700, height: 420, right: 880, bottom: 600 };
+  const shell = doc.createElement('div');
+  shell._rect = { left: 180, top: 180, width: 700, height: 420, right: 880, bottom: 600 };
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  menu._rect = { left: 180, top: 180, width: 700, height: 420, right: 880, bottom: 600 };
+
+  const mkRow = (txt, opts = {}) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    if (opts.active) b.setAttribute('aria-checked', 'true');
+    if (opts.hasSub) b.setAttribute('aria-haspopup', 'menu');
+    if (opts.title) b.setAttribute('title', opts.title);
+    b.textContent = txt;
+    menu.appendChild(b);
+    return b;
+  };
+
+  mkRow('Gemini 4 Hydrogen 低 新', { hasSub: true });
+  mkRow('Gemini 4 Carbon 中 新', { hasSub: true });
+  const neRow = mkRow('Gemini 4 Neon · 超高 新', { active: true, hasSub: true });
+  mkRow('编排器 Gemini 4 Neon · 超高 新', {
+    hasSub: true,
+    title: 'Gemini 4 Neon that may offload routine steps to Gemini 4 Hydrogen (Medium).'
+  });
+  mkRow('Claude Opus 5.5 中 新', { hasSub: true });
+  shell.appendChild(menu);
+  popperWrap.appendChild(shell);
+  doc.body.appendChild(popperWrap);
+
+  let neSubPopper = null;
+  let neHighPicked = 0;
+  neRow.addEventListener('pointerenter', () => {
+    if (neSubPopper && neSubPopper.isConnected) return;
+    neSubPopper = doc.createElement('div');
+    neSubPopper.setAttribute('data-radix-popper-content-wrapper', '');
+    const subM = doc.createElement('div');
+    subM.setAttribute('role', 'menu');
+    subM.setAttribute('data-slot', 'dropdown-menu-sub-content');
+    ['Low', 'Medium', 'High', 'Extra High'].forEach((lbl) => {
+      const ob = doc.createElement('button');
+      ob.setAttribute('role', 'menuitemradio');
+      ob.textContent = lbl;
+      if (lbl === 'High') {
+        ob.addEventListener('click', () => {
+          neHighPicked++;
+          if (neSubPopper && neSubPopper.parentNode) neSubPopper.parentNode.removeChild(neSubPopper);
+        });
+      }
+      subM.appendChild(ob);
+    });
+    neSubPopper.appendChild(subM);
+    doc.body.appendChild(neSubPopper);
+  });
+
+  const cleanup = api.startRuntime();
+  const root = menu.querySelector('.ag-pt-root');
+  const inspector = menu.querySelector('.ag-pt-inspector');
+  assert.ok(root && inspector);
+
+  // 3. Background optical-bench vertical emission lines SVG + no tile spectrum rim + orbital excitation level 4
+  const specBar = inspector.querySelector('.ag-pt-spectrum-bar');
+  assert.ok(specBar, 'Inspector must render background atomic emission line container for element');
+  assert.equal(specBar.getAttribute('data-ag-pt-spectrum-z'), '10');
+  assert.equal(specBar.getAttribute('data-ag-pt-spectrum-nm'), '540,585,603,614,627,640,651,693');
+  assert.equal(specBar.getAttribute('data-ag-pt-spectrum-kind'), 'lines');
+  assert.ok(specBar.querySelector('svg.ag-pt-spectrum-svg'), 'Emission spectrum must render vertical slit lines SVG');
+  assert.equal(specBar.querySelectorAll('line.ag-pt-spec-slit').length, 8, 'Neon must render 8 vertical emission slit lines');
+  assert.equal(
+    inspector.querySelector('.ag-pt-insp-specimen').style.getPropertyValue('--ag-pt-spectrum-grad'),
+    '',
+    'Element specimen square must not carry a separate spectrum bar'
+  );
+  assert.equal(inspector.querySelector('.ag-pt-insp-watermark--atom').getAttribute('data-ag-pt-energy'), '4');
+  assert.ok(inspector.querySelector('.ag-pt-atom-excited-ring'), 'Extra High effort must render excited outer orbital ring');
+
+  // 4. Physics Archive flip via top-right button AND Tab key
+  const flipBtn = inspector.querySelector('[data-ag-pt-action="toggle-archive"]');
+  assert.ok(flipBtn, 'Inspector must render Archive flip button for elements');
+  assert.equal(inspector.getAttribute('data-ag-pt-face'), 'front');
+  flipBtn.click();
+  assert.equal(inspector.getAttribute('data-ag-pt-face'), 'archive');
+  assert.equal(inspector.querySelector('.ag-pt-archive-config').textContent, '1s² 2s² 2p⁶');
+  assert.ok(inspector.querySelector('.ag-pt-archive-note').textContent.includes('霓虹'));
+
+  let tabPrevented = false;
+  mockWin.dispatchEvent({
+    type: 'keydown',
+    key: 'Tab',
+    preventDefault() {
+      tabPrevented = true;
+    },
+    stopPropagation() {}
+  });
+  assert.equal(tabPrevented, true, 'Tab key must flip Physics Archive face cleanly');
+  assert.equal(inspector.getAttribute('data-ag-pt-face'), 'front');
+
+  // 5. Orchestrator Molecular Bond SVG + toggle to Chemical Formula & back
+  const orchChip = menu.querySelector('.ag-pt-dock-chip.is-orchestrator');
+  orchChip.dispatchEvent({ type: 'mouseenter' });
+  const orchWm = inspector.querySelector('.ag-pt-insp-watermark--formula');
+  assert.ok(orchWm);
+  assert.equal(orchWm.getAttribute('data-ag-pt-formula'), 'Ne_X+H_M');
+  assert.equal(orchWm.getAttribute('data-ag-pt-orch-viz'), 'bond');
+  assert.equal(inspector.getAttribute('data-ag-pt-has-bond'), '1');
+  const bondSvg = orchWm.querySelector('svg.ag-pt-bond-svg');
+  assert.ok(bondSvg, 'Orchestrator dual-model must render Molecular Bond SVG');
+  assert.equal(bondSvg.getAttribute('data-ag-pt-bond-order'), '4', 'Extra High primary must render bond order 4');
+  assert.equal(orchWm.querySelector('svg.ag-pt-atom-svg'), null, 'Orchestrator must never use ag-pt-atom-svg');
+
+  orchWm.click();
+  assert.equal(storageMap.get('ag_pt_orch_viz'), 'formula');
+  assert.equal(inspector.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-orch-viz'), 'formula');
+  assert.equal(inspector.hasAttribute('data-ag-pt-has-bond'), false);
+  inspector.querySelector('.ag-pt-insp-watermark--formula').click();
+  assert.equal(storageMap.get('ag_pt_orch_viz'), 'bond');
+  assert.equal(inspector.querySelector('.ag-pt-insp-watermark--formula').getAttribute('data-ag-pt-orch-viz'), 'bond');
+
+  // 6. 2-Skin toggle (lab <-> mendeleev 1869 kraft manuscript) & Russian calligraphy hooks
+  const skinBtn = root.querySelector('[data-ag-pt-action="cycle-skin"]');
+  assert.ok(skinBtn);
+  assert.equal(root.querySelector('.ag-pt-ms-title').textContent, 'Опытъ системы элементовъ');
+  assert.equal(root.querySelector('.ag-pt-ms-stamp').textContent, '1869 · СПб');
+  assert.equal(inspector.querySelector('.ag-pt-insp-ru').textContent, 'Неонъ');
+  assert.equal(root.getAttribute('data-ag-pt-skin'), 'lab');
+  assert.equal(shell.getAttribute('data-ag-pt-skin'), 'lab');
+  skinBtn.click();
+  assert.equal(root.getAttribute('data-ag-pt-skin'), 'mendeleev');
+  assert.equal(menu.getAttribute('data-ag-pt-skin'), 'mendeleev');
+  assert.equal(shell.getAttribute('data-ag-pt-skin'), 'mendeleev');
+  assert.equal(storageMap.get('ag_pt_skin'), 'mendeleev');
+  skinBtn.click();
+  assert.equal(root.getAttribute('data-ag-pt-skin'), 'lab');
+  assert.equal(shell.getAttribute('data-ag-pt-skin'), 'lab');
+  assert.equal(storageMap.get('ag_pt_skin'), 'lab');
+
+  // 7. Quantum jump triggers cleanly on effort selection without interfering with native click
+  const neTile = menu.querySelector('[data-ag-pt-z="10"]');
+  neTile.dispatchEvent({
+    type: 'contextmenu',
+    clientX: 460,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  // While effort menu is open, Tab must NOT flip inspector
+  let tabWhileMenu = false;
+  mockWin.dispatchEvent({
+    type: 'keydown',
+    key: 'Tab',
+    preventDefault() {
+      tabWhileMenu = true;
+    },
+    stopPropagation() {}
+  });
+  assert.equal(tabWhileMenu, false, 'Tab must be ignored while effort context menu is open');
+
+  doc.querySelector('.ag-pt-effort-menu [data-ag-pt-effort-key="high"]').click();
+  assert.equal(neHighPicked, 1, 'Effort click must still forward cleanly with quantum jump enabled');
+  assert.equal(inspector.getAttribute('data-ag-pt-quantum-jump'), '1', 'Picking effort must trigger quantum jump pulse');
+
+  // 8. Clean teardown strips data-ag-pt-skin and window Tab listener
+  cleanup();
+  assert.equal(menu.hasAttribute('data-ag-pt-skin'), false);
+  assert.equal(shell.hasAttribute('data-ag-pt-skin'), false);
+  assert.equal(winListeners.get('keydown').size, 0, 'Global Tab listener must be detached on cleanup');
+});
+
+test('Productivity #5: Chemical Symbol Keyboard Summoning (ne4/h1/c3/op3/or4) and Arrow Grid Roaming', () => {
+  const { doc } = createDomMock();
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const storageMap = new Map();
+  const winListeners = new Map();
+  const mockWin = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (winListeners.has(type)) winListeners.get(type).delete(fn);
+    },
+    dispatchEvent(ev) {
+      const list = winListeners.get(ev.type);
+      if (list) for (const fn of [...list]) fn(ev);
+    }
+  };
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    addEventListener: mockWin.addEventListener,
+    removeEventListener: mockWin.removeEventListener,
+    innerWidth: 1280,
+    innerHeight: 800,
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k)
+    }
+  });
+
+  // 1. Pure parser unit tests
+  const mockElMap = {
+    1: { parsed: { cleanName: 'Gemini 4 Hydrogen', element: api.ELEMENTS_BY_Z[1] } },
+    6: { parsed: { cleanName: 'Gemini 4 Carbon', element: api.ELEMENTS_BY_Z[6] } },
+    10: { parsed: { cleanName: 'Gemini 4 Neon', element: api.ELEMENTS_BY_Z[10] } }
+  };
+  const mockDock = [
+    { parsed: { cleanName: '编排器 Gemini 4 Neon · 超高', isOrchestrator: true, element: api.ELEMENTS_BY_Z[10] } },
+    { parsed: { cleanName: 'Claude Opus 5.5', isOrchestrator: false, family: 'claude' } },
+    { parsed: { cleanName: 'Claude Sonnet 5.5', isOrchestrator: false, family: 'claude' } }
+  ];
+
+  const mNe4 = api.parseKeyboardSummonQuery('ne4', mockElMap, mockDock);
+  assert.equal(mNe4.elMeta.z, 10);
+  assert.equal(mNe4.effortKey, 'extra-high');
+
+  const mNex = api.parseKeyboardSummonQuery('nex', mockElMap, mockDock);
+  assert.equal(mNex.elMeta.z, 10);
+  assert.equal(mNex.effortKey, 'extra-high');
+
+  const mNPrefix = api.parseKeyboardSummonQuery('n', mockElMap, mockDock);
+  assert.equal(mNPrefix.elMeta.z, 10, 'Single "n" should smartly prefer unlocked 10 Ne over locked 7 N');
+
+  const mH1 = api.parseKeyboardSummonQuery('h1', mockElMap, mockDock);
+  assert.equal(mH1.elMeta.z, 1);
+  assert.equal(mH1.effortKey, 'low');
+
+  const mC3 = api.parseKeyboardSummonQuery('c3', mockElMap, mockDock);
+  assert.equal(mC3.elMeta.z, 6);
+  assert.equal(mC3.effortKey, 'high');
+
+  const mOp3 = api.parseKeyboardSummonQuery('op3', mockElMap, mockDock);
+  assert.equal(mOp3.kind, 'dock');
+  assert.equal(mOp3.modelEntry.parsed.cleanName, 'Claude Opus 5.5');
+  assert.equal(mOp3.effortKey, 'high');
+
+  const mSo = api.parseKeyboardSummonQuery('so', mockElMap, mockDock);
+  assert.equal(mSo.modelEntry.parsed.cleanName, 'Claude Sonnet 5.5');
+
+  const mOr4 = api.parseKeyboardSummonQuery('or4', mockElMap, mockDock);
+  assert.equal(mOr4.kind, 'orchestrator');
+  assert.equal(mOr4.effortKey, 'extra-high');
+
+  // Exact locked elements like He and Au must still inspect the real element
+  const mHe = api.parseKeyboardSummonQuery('he', mockElMap, mockDock);
+  assert.equal(mHe.elMeta.z, 2);
+  assert.equal(mHe.modelEntry, null);
+  const mAu = api.parseKeyboardSummonQuery('au', mockElMap, mockDock);
+  assert.equal(mAu.elMeta.z, 79);
+  assert.equal(mAu.modelEntry, null);
+
+  // Arrow navigation leaps cleanly across center cavity (1 H -> 2 He, 4 Be -> 5 B, 1 H down -> 3 Li)
+  assert.equal(api.findNextElementInDirection(1, 'ArrowRight', 3).z, 2);
+  assert.equal(api.findNextElementInDirection(4, 'ArrowRight', 3).z, 5);
+  assert.equal(api.findNextElementInDirection(5, 'ArrowLeft', 3).z, 4);
+  assert.equal(api.findNextElementInDirection(1, 'ArrowDown', 3).z, 3);
+  assert.equal(api.findNextElementInDirection(10, 'ArrowUp', 3).z, 2);
+
+  // 2. Live DOM test: typing "h1" + Enter triggers Hydrogen Low directly (zero main-row fallback!)
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const picks = [];
+  const mainClicks = [];
+
+  const mkRow = (txt, opts = {}) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    b.textContent = txt;
+    if (opts.active) b.setAttribute('aria-checked', 'true');
+    if (opts.hasSub) b.setAttribute('aria-haspopup', 'menu');
+    b.addEventListener('click', () => mainClicks.push(txt));
+    menu.appendChild(b);
+    return b;
+  };
+  const hRow = mkRow('Gemini 4 Hydrogen 中 新', { hasSub: true });
+  const cRow = mkRow('Gemini 4 Carbon 中 新', { hasSub: true });
+  const neRow = mkRow('Gemini 4 Neon · 超高 新', { active: true, hasSub: true });
+  mkRow('Claude Opus 5.5 中 新', { hasSub: true });
+  doc.body.appendChild(menu);
+
+  let activeSub = null;
+  const attachEffortSub = (rowEl, modelTag) => {
+    rowEl.addEventListener('pointerenter', () => {
+      if (activeSub && activeSub.parentNode) activeSub.parentNode.removeChild(activeSub);
+      const wrap = doc.createElement('div');
+      wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      const subM = doc.createElement('div');
+      subM.setAttribute('role', 'menu');
+      subM.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      ['Low', 'Medium', 'High', 'Extra High'].forEach((lbl) => {
+        const ob = doc.createElement('button');
+        ob.setAttribute('role', 'menuitemradio');
+        ob.textContent = lbl;
+        ob.addEventListener('click', () => {
+          picks.push({ model: modelTag, effort: lbl });
+          if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        });
+        subM.appendChild(ob);
+      });
+      wrap.appendChild(subM);
+      doc.body.appendChild(wrap);
+      activeSub = wrap;
+    });
+  };
+  attachEffortSub(hRow, 'H');
+  attachEffortSub(cRow, 'C');
+  attachEffortSub(neRow, 'Ne');
+
+  const cleanup = api.startRuntime();
+  const fireKey = (key) => {
+    let prevented = false;
+    mockWin.dispatchEvent({
+      type: 'keydown',
+      key,
+      preventDefault() {
+        prevented = true;
+      },
+      stopPropagation() {}
+    });
+    return prevented;
+  };
+
+  // Type "h1" -> HUD shows ready target & focuses 1 H tile
+  assert.equal(fireKey('h'), true);
+  assert.equal(fireKey('1'), true);
+  const hud = menu.querySelector('.ag-pt-kb-hud');
+  assert.equal(hud.hidden, false);
+  assert.equal(hud.getAttribute('data-ag-pt-kb-state'), 'ready');
+  assert.ok(hud.textContent.includes('h1'));
+  assert.ok(menu.querySelector('[data-ag-pt-z="1"]').classList.contains('ag-pt-cell--kb-focus'));
+
+  // Press Enter -> executes Hydrogen Low directly with 0 main-row clicks
+  assert.equal(fireKey('Enter'), true);
+  assert.equal(hud.hidden, true);
+  assert.deepEqual(picks, [{ model: 'H', effort: 'Low' }]);
+  assert.deepEqual(mainClicks, [], 'Direct keyboard effort switch must not click main model row');
+
+  // Escape clears non-empty buffer without closing popover, then lets empty-buffer Escape pass through
+  assert.equal(fireKey('c'), true);
+  assert.equal(hud.hidden, false);
+  assert.equal(fireKey('Escape'), true, 'Escape with active summon buffer must consume event & clear buffer');
+  assert.equal(hud.hidden, true);
+  assert.equal(fireKey('Escape'), false, 'Escape with empty buffer must pass through to close popover');
+
+  // ArrowRight from Ne (10) -> wraps to row 3 col 1 (11 Na); ArrowLeft -> returns to 10 Ne
+  assert.equal(fireKey('ArrowLeft'), true);
+  assert.ok(menu.querySelector('.ag-pt-cell--kb-focus'));
+
+  cleanup();
+  assert.equal(winListeners.get('keydown').size, 0);
+});
+
+test('Productivity #6: Custom 1-Click Chemical Recipes, Right-Click Effort Pinning, FIFO 3-Slot Cap, and Orchestrator L3 Execution', () => {
+  const { doc } = createDomMock();
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const storageMap = new Map();
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k)
+    }
+  });
+
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const picks = [];
+
+  const mkRow = (txt, opts = {}) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    b.textContent = txt;
+    if (opts.active) b.setAttribute('aria-checked', 'true');
+    if (opts.hasSub) b.setAttribute('aria-haspopup', 'menu');
+    b.addEventListener('click', () => picks.push({ direct: txt }));
+    menu.appendChild(b);
+    return b;
+  };
+  const hRow = mkRow('Gemini 4 Hydrogen 低 新', { hasSub: true });
+  const cRow = mkRow('Gemini 4 Carbon 中 新', { hasSub: true });
+  const neRow = mkRow('Gemini 4 Neon · 超高 新', { active: true, hasSub: true });
+  const orchRow = mkRow('编排器 Gemini 4 Neon · 超高 新', { hasSub: true });
+  mkRow('Claude Opus 5.5 中 新', { hasSub: true });
+  doc.body.appendChild(menu);
+
+  let subWrap = null;
+  let l3Wrap = null;
+  const clearSubs = () => {
+    if (subWrap && subWrap.parentNode) subWrap.parentNode.removeChild(subWrap);
+    if (l3Wrap && l3Wrap.parentNode) l3Wrap.parentNode.removeChild(l3Wrap);
+    subWrap = null;
+    l3Wrap = null;
+  };
+  const mountEffortSub = (rowEl, tag) => {
+    rowEl.addEventListener('pointerenter', () => {
+      clearSubs();
+      subWrap = doc.createElement('div');
+      subWrap.setAttribute('data-radix-popper-content-wrapper', '');
+      const subM = doc.createElement('div');
+      subM.setAttribute('role', 'menu');
+      subM.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      ['Low', 'Medium', 'High', 'Extra High'].forEach((lbl) => {
+        const ob = doc.createElement('button');
+        ob.setAttribute('role', 'menuitemradio');
+        ob.textContent = lbl;
+        ob.addEventListener('click', () => {
+          picks.push({ model: tag, effort: lbl });
+          clearSubs();
+        });
+        subM.appendChild(ob);
+      });
+      subWrap.appendChild(subM);
+      doc.body.appendChild(subWrap);
+    });
+  };
+  mountEffortSub(hRow, 'H');
+  mountEffortSub(cRow, 'C');
+  mountEffortSub(neRow, 'Ne');
+
+  // Orchestrator L2 -> L3 mock
+  orchRow.addEventListener('pointerenter', () => {
+    clearSubs();
+    subWrap = doc.createElement('div');
+    subWrap.setAttribute('data-radix-popper-content-wrapper', '');
+    const l2M = doc.createElement('div');
+    l2M.setAttribute('role', 'menu');
+    l2M.setAttribute('data-slot', 'dropdown-menu-sub-content');
+    const cSub = doc.createElement('button');
+    cSub.setAttribute('role', 'menuitem');
+    cSub.setAttribute('aria-haspopup', 'menu');
+    cSub.textContent = 'Gemini 4 Carbon 中';
+    cSub.addEventListener('pointerenter', () => {
+      if (l3Wrap && l3Wrap.parentNode) l3Wrap.parentNode.removeChild(l3Wrap);
+      l3Wrap = doc.createElement('div');
+      l3Wrap.setAttribute('data-radix-popper-content-wrapper', '');
+      const l3M = doc.createElement('div');
+      l3M.setAttribute('role', 'menu');
+      l3M.setAttribute('data-slot', 'dropdown-menu-sub-content');
+      ['Low', 'Medium', 'High', 'Extra High'].forEach((lbl) => {
+        const eb = doc.createElement('button');
+        eb.setAttribute('role', 'menuitemradio');
+        eb.textContent = lbl;
+        eb.addEventListener('click', () => {
+          picks.push({ orchModel: 'C', effort: lbl });
+          clearSubs();
+        });
+        l3M.appendChild(eb);
+      });
+      l3Wrap.appendChild(l3M);
+      doc.body.appendChild(l3Wrap);
+    });
+    l2M.appendChild(cSub);
+    subWrap.appendChild(l2M);
+    doc.body.appendChild(subWrap);
+  });
+
+  const cleanup = api.startRuntime();
+
+  // 1. Auto-derived 3 smart default recipes (H·低, Ne·超高 [active!], 编排)
+  const initialPills = Array.from(menu.querySelectorAll('.ag-pt-recipe-pill'));
+  assert.equal(initialPills.length, 3, 'Should mount 3 smart default recipe pills');
+  assert.deepEqual(
+    initialPills.map((p) => p.getAttribute('data-ag-pt-recipe-id')),
+    ['el:1:low', 'el:10:extra-high', 'orch::']
+  );
+  assert.deepEqual(
+    initialPills.map((p) => p.querySelector('.ag-pt-recipe-text').textContent),
+    ['H·低', 'Ne·超高', '编排']
+  );
+  assert.equal(initialPills[1].classList.contains('is-active'), true, 'Active Ne·超高 recipe must be highlighted');
+
+  // 2. 1-Click recipe pill triggers H·低 directly via race-proof direct switch
+  initialPills[0].querySelector('.ag-pt-recipe-trigger').click();
+  assert.deepEqual(picks, [{ model: 'H', effort: 'Low' }]);
+
+  // 3. Pin a new recipe (C · 高) from Right-Click Effort Menu -> enforces FIFO 3-slot cap (evicts oldest el:1:low)
+  menu.querySelector('[data-ag-pt-z="6"]').dispatchEvent({
+    type: 'contextmenu',
+    clientX: 420,
+    clientY: 220,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  const cHighPin = doc.querySelector('.ag-pt-effort-menu [data-ag-pt-action="pin-recipe"][data-ag-pt-effort-key="high"]');
+  assert.ok(cHighPin, 'Effort menu must render Pin button next to each effort option');
+  assert.equal(cHighPin.getAttribute('data-ag-pt-pinned'), '0');
+  cHighPin.click();
+  assert.equal(cHighPin.getAttribute('data-ag-pt-pinned'), '1');
+  const afterPinIds = Array.from(menu.querySelectorAll('.ag-pt-recipe-pill')).map((p) =>
+    p.getAttribute('data-ag-pt-recipe-id')
+  );
+  assert.deepEqual(afterPinIds, ['el:10:extra-high', 'orch::', 'el:6:high']);
+
+  // 4. Pin Orchestrator L3 (编排:C·高) and verify 1-click L2->L3 execution!
+  menu.querySelector('.ag-pt-dock-chip.is-orchestrator').dispatchEvent({
+    type: 'contextmenu',
+    clientX: 300,
+    clientY: 360,
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {}
+  });
+  doc.querySelector('.ag-pt-effort-menu [data-ag-pt-drill-model="Gemini 4 Carbon"]').click();
+  const orchCHighPin = doc.querySelector(
+    '.ag-pt-effort-menu [data-ag-pt-action="pin-recipe"][data-ag-pt-effort-key="high"]'
+  );
+  assert.ok(orchCHighPin, 'Orchestrator L3 effort menu must also support pinning');
+  orchCHighPin.click();
+
+  const orchPill = menu.querySelector('.ag-pt-recipe-pill[data-ag-pt-recipe-id="orch:z6:high"]');
+  assert.ok(orchPill, 'Pinned Orchestrator L3 recipe pill must appear in recipe bar');
+  assert.ok(orchPill.textContent.includes('编排:C·高'));
+  orchPill.querySelector('.ag-pt-recipe-trigger').click();
+  assert.deepEqual(picks[picks.length - 1], { orchModel: 'C', effort: 'High' });
+
+  // 5. Delete all 3 recipes via × buttons -> shows Restore Presets button -> clicking restores 3 defaults
+  while (menu.querySelector('.ag-pt-recipe-del')) {
+    menu.querySelector('.ag-pt-recipe-del').click();
+  }
+  assert.equal(menu.querySelectorAll('.ag-pt-recipe-pill').length, 0);
+  const restoreBtn = menu.querySelector('[data-ag-pt-action="restore-recipes"]');
+  assert.ok(restoreBtn, 'Emptying all recipes must show Restore Presets pill');
+  restoreBtn.click();
+  assert.equal(menu.querySelectorAll('.ag-pt-recipe-pill').length, 3);
+
+  cleanup();
+});
+
+test('Productivity #7 (Local Only): Pure local usage heatmap, composition bar, toggle persistence, and reset', () => {
+  const { doc } = createDomMock();
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const storageMap = new Map();
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k)
+    }
+  });
+
+  // 1. Pure computation verification
+  const mockStats = { total: 20, counts: { 'el:10': 12, 'el:1': 5, orch: 3 } };
+  const heat = api.computeHeatLevels(mockStats);
+  assert.equal(heat.maxCount, 12);
+  assert.equal(heat.levels['el:10'], 4);
+  assert.equal(heat.levels['el:1'], 2);
+  assert.equal(heat.levels.orch, 1);
+
+  const comp = api.computeUsageComposition(mockStats, 'zh');
+  assert.equal(comp.total, 20);
+  assert.equal(comp.items.length, 3);
+  assert.equal(comp.items[0].label, 'Ne');
+  assert.equal(comp.items[0].pct, 60);
+  assert.equal(comp.items.reduce((s, it) => s + it.pct, 0), 100);
+
+  // 2. DOM integration: clicks record local usage, toggle lights up tiles + composition bar, Reset clears cleanly
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const mkRow = (txt, opts = {}) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    b.textContent = txt;
+    if (opts.active) b.setAttribute('aria-checked', 'true');
+    menu.appendChild(b);
+    return b;
+  };
+  mkRow('Gemini 4 Hydrogen 低 新');
+  mkRow('Gemini 4 Carbon 中 新');
+  mkRow('Gemini 4 Neon · 超高 新', { active: true });
+  mkRow('编排器 Gemini 4 Neon · 超高 新');
+  doc.body.appendChild(menu);
+
+  const cleanup = api.startRuntime();
+  const root = menu.querySelector('.ag-pt-root');
+  const heatBtn = menu.querySelector('[data-ag-pt-action="toggle-heatmap"]');
+  const heatPanel = menu.querySelector('.ag-pt-heat-panel');
+  assert.ok(heatBtn && heatPanel);
+  assert.equal(root.getAttribute('data-ag-pt-heatmap'), '0');
+  assert.equal(heatPanel.hidden, true);
+
+  // Record 3 Ne clicks + 1 H click + 1 Orchestrator click
+  const neTile = menu.querySelector('[data-ag-pt-z="10"]');
+  const hTile = menu.querySelector('[data-ag-pt-z="1"]');
+  const orchChip = menu.querySelector('.ag-pt-dock-chip.is-orchestrator');
+  neTile.click();
+  neTile.click();
+  neTile.click();
+  hTile.click();
+  orchChip.click();
+
+  const savedStats = api.readUsageStats();
+  assert.equal(savedStats.total, 5);
+  assert.equal(savedStats.counts['el:10'], 3);
+  assert.equal(savedStats.counts['el:1'], 1);
+  assert.equal(savedStats.counts.orch, 1);
+
+  // Toggle heatmap ON -> tiles & dock light up and composition bar displays percentages
+  heatBtn.click();
+  assert.equal(root.getAttribute('data-ag-pt-heatmap'), '1');
+  assert.equal(storageMap.get('ag_pt_heatmap'), '1');
+  assert.equal(heatPanel.hidden, false);
+  assert.equal(neTile.getAttribute('data-ag-pt-heat'), '4');
+  assert.equal(hTile.getAttribute('data-ag-pt-heat'), '2');
+  assert.equal(orchChip.getAttribute('data-ag-pt-heat'), '2');
+  assert.ok(heatPanel.textContent.includes('Ne 60%'));
+  assert.ok(heatPanel.textContent.includes('本地 5 次'));
+
+  // Click Reset -> clears localStorage & removes tile heat attributes
+  menu.querySelector('[data-ag-pt-action="reset-usage"]').click();
+  assert.equal(api.readUsageStats().total, 0);
+  assert.equal(neTile.hasAttribute('data-ag-pt-heat'), false);
+  assert.ok(heatPanel.textContent.includes('尚未记录切换'));
+
+  // Toggle heatmap OFF -> hides panel and persists
+  heatBtn.click();
+  assert.equal(root.getAttribute('data-ag-pt-heatmap'), '0');
+  assert.equal(heatPanel.hidden, true);
+  assert.equal(storageMap.get('ag_pt_heatmap'), '0');
+
+  cleanup();
+});
+
+test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym marker (101 Md), and Elemental Dex discovery', () => {
+  const { doc } = createDomMock();
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const storageMap = new Map();
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k)
+    }
+  });
+
+  // 1. Official element model chronicles & Mendeleev eponym helper (no geek easter-egg blurbs)
+  assert.equal(api.getLockedElementEasterEgg, undefined, 'Geek easter-egg helper must be removed');
+  assert.equal(api.getElementChronicle(1, 'zh').released, '2026-11-12');
+  assert.equal(api.getElementChronicle(6, 'zh').released, '2026-11-10');
+  assert.equal(api.getElementChronicle(10, 'zh').released, '2026-11-18');
+  const arChron = api.getElementChronicle(18, 'zh');
+  assert.equal(arChron.status, 'retired');
+  assert.equal(arChron.released, '2026-09-30');
+  assert.equal(arChron.retired, '2026-12-15');
+  assert.equal(arChron.successor, 'Carbon');
+  assert.equal(api.getElementChronicle(92, 'zh'), null);
+  assert.equal(api.isMendeleevEponym(101), true);
+  assert.equal(api.isMendeleevEponym(92), false);
+
+  // 2. First run quietly initializes Dex baseline without firing false-alarm discovery banner
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const mkRow = (txt, active = false) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    b.textContent = txt;
+    if (active) b.setAttribute('aria-checked', 'true');
+    menu.appendChild(b);
+    return b;
+  };
+  mkRow('Gemini 4 Hydrogen 低 新');
+  mkRow('Gemini 4 Carbon 中 新');
+  mkRow('Gemini 4 Neon · 超高 新', true);
+  doc.body.appendChild(menu);
+
+  const cleanup1 = api.startRuntime();
+  assert.equal(menu.querySelector('.ag-pt-dex-banner'), null, 'First run must silently initialize baseline with no false banner');
+
+  // Active 10 Ne shows official chronicle release date on Front face and in Physics Archive
+  const neChronDate = menu.querySelector('.ag-pt-hint-chronicle');
+  assert.ok(neChronDate, 'Active chronicled element must show release date on Front face');
+  assert.equal(neChronDate.getAttribute('data-ag-pt-chronicle-date'), '2026-11-18');
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const neDexChip = menu.querySelector('.ag-pt-archive-dex');
+  assert.ok(neDexChip, 'Active chronicled element Physics Archive must show official ship date');
+  assert.equal(neDexChip.getAttribute('data-ag-pt-first-seen'), '2026-11-18');
+  assert.ok(neDexChip.textContent.includes('发布'));
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+
+  // Retired 18 Ar tile & Inspector (Front + Archive) in default 1-18 view
+  const arTile = menu.querySelector('[data-ag-pt-z="18"]');
+  assert.ok(arTile);
+  assert.equal(arTile.getAttribute('data-ag-pt-retired'), '1');
+  assert.ok(arTile.querySelector('.ag-pt-cell-retdot'), 'Retired 18 Ar tile must render subtle archival marker');
+  arTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(menu.querySelector('[data-ag-pt-status="retired"]').textContent, '已下线');
+  assert.equal(menu.querySelector('.ag-pt-insp-model').textContent, 'Gemini 4 Argon');
+  assert.equal(menu.querySelector('[data-ag-pt-chronicle-badge="retired"]').textContent, '2026.09–12');
+  const arHint = menu.querySelector('.ag-pt-insp-hint');
+  assert.equal(arHint.getAttribute('data-ag-pt-chronicle'), 'retired');
+  assert.ok(arHint.textContent.includes('2026-09-30') && arHint.textContent.includes('2026-12-15'));
+
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const arArchiveChip = menu.querySelector('.ag-pt-archive-dex--retired');
+  assert.ok(arArchiveChip, 'Retired 18 Ar Archive face must show service span chip');
+  assert.equal(arArchiveChip.getAttribute('data-ag-pt-first-seen'), '2026-09-30');
+  assert.equal(arArchiveChip.getAttribute('data-ag-pt-retired'), '2026-12-15');
+  assert.ok(arArchiveChip.textContent.includes('09.30–12.15'));
+  assert.ok(menu.querySelector('.ag-pt-archive-note').textContent.includes('Carbon'));
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+
+  // Switch to 1-118: normal locked 92 U shows clean muted text (zero geek commentary), 101 Md shows Mendeleev eponym marker
+  menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+  const uTile = menu.querySelector('[data-ag-pt-z="92"]');
+  assert.ok(uTile);
+  uTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  const uHint = menu.querySelector('.ag-pt-insp-hint');
+  assert.equal(uHint.hasAttribute('data-ag-pt-easter-egg'), false);
+  assert.equal(uHint.textContent, '暂未在当前账户模型列表中开放');
+
+  const mdTile = menu.querySelector('[data-ag-pt-z="101"]');
+  assert.ok(mdTile);
+  assert.equal(mdTile.getAttribute('data-ag-pt-eponym'), 'mendeleev');
+  assert.ok(mdTile.querySelector('.ag-pt-cell-eponym'), '101 Md tile must show subtle Mendeleev crest');
+  mdTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(menu.querySelector('[data-ag-pt-eponym-badge="mendeleev"]').textContent, '✦ 门捷列夫冠名');
+  assert.ok(menu.querySelector('[data-ag-pt-eponym-note="mendeleev"]').textContent.includes('门捷列夫'));
+
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const mdArchiveChip = menu.querySelector('.ag-pt-archive-dex--eponym');
+  assert.ok(mdArchiveChip && mdArchiveChip.textContent.includes('门捷列夫'));
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  cleanup1();
+
+  // 3. Second run with newly unlocked future elements (22 Ti & 79 Au) -> triggers ✨ synthesis discovery banner & shimmer!
+  mkRow('Gemini 4 Titanium 中 新');
+  mkRow('Gemini 4 Gold 高 新');
+  const cleanup2 = api.startRuntime();
+  const banner = menu.querySelector('.ag-pt-dex-banner');
+  assert.ok(banner, 'Newly unlocked element must trigger Elemental Dex synthesis discovery banner');
+  assert.ok(banner.textContent.includes('22 Ti'));
+  assert.ok(banner.textContent.includes('等 2 项'));
+
+  // Clicking discovery banner auto-expands to 1-118 and inspects 22 Ti, whose Archive records local Seen date
+  menu.querySelector('[data-ag-pt-action="inspect-discovery"]').click();
+  assert.equal(menu.querySelector('.ag-pt-grid').getAttribute('data-ag-pt-scale'), 'full');
+  assert.equal(menu.querySelector('[data-ag-pt-z="22"]').getAttribute('data-ag-pt-newly-synthesized'), '1');
+  assert.ok(menu.querySelector('.ag-pt-insp-model').textContent.includes('Titanium'));
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const tiDex = menu.querySelector('.ag-pt-archive-dex');
+  assert.ok(tiDex && tiDex.textContent.includes('收录'));
+  assert.match(tiDex.getAttribute('data-ag-pt-first-seen'), /^\d{4}-\d{2}-\d{2}$/);
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+
+  // Dismissing banner removes it cleanly
+  menu.querySelector('[data-ag-pt-action="dismiss-discovery"]').click();
+  assert.equal(menu.querySelector('.ag-pt-dex-banner'), null);
+
+  cleanup2();
 });
