@@ -1,5 +1,5 @@
 /* ============================================================================
- * Antigravity Periodic Model Picker (v1.6.0)
+ * Antigravity Periodic Model Picker (v1.6.1)
  * Scoped under [data-ag-pt-shell], [data-ag-pt-host], and .ag-pt-root[data-ag-plugin-ui="1"].
  * High-specificity rules override chuanban-antigravity-theme-patch [role="menu"] span rules.
  * ============================================================================ */
@@ -65,9 +65,10 @@
 /* Unified opaque outer frame & deterministic-width host container (avoids 2-pass max-content reflow) */
 [data-ag-pt-shell="1"][data-ag-pt-mode="periodic"],
 [data-ag-pt-host="1"][data-ag-pt-mode="periodic"] {
-  width: min(736px, calc(100vw - 28px)) !important;
+  box-sizing: border-box !important;
+  width: min(742px, calc(100vw - 28px)) !important;
   min-width: min(688px, calc(100vw - 28px)) !important;
-  max-width: min(740px, calc(100vw - 28px)) !important;
+  max-width: min(748px, calc(100vw - 28px)) !important;
   height: auto !important;
   min-height: 0 !important;
   max-height: calc(100vh - 28px) !important;
@@ -84,14 +85,23 @@
   box-shadow: var(--ag-pt-shadow) !important;
 }
 
-/* Inner host fills outer shell cleanly with zero double border */
+/* Ensure viewport-clamp / popper-sync translate applies instantaneously without host CSS transition lag */
+[data-ag-pt-clamp-target="1"][data-ag-pt-mode="periodic"] {
+  transition: none !important;
+}
+
+/* Inner shells & host fill outermost shell cleanly with zero double/triple nested borders */
+[data-ag-pt-shell="1"][data-ag-pt-mode="periodic"] [data-ag-pt-shell="1"][data-ag-pt-mode="periodic"],
 [data-ag-pt-shell="1"][data-ag-pt-mode="periodic"] [data-ag-pt-host="1"][data-ag-pt-mode="periodic"] {
+  box-sizing: border-box !important;
   width: 100% !important;
   min-width: 100% !important;
   max-width: 100% !important;
   max-height: none !important;
   border: 0 !important;
   box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 [data-ag-pt-host="1"][data-ag-pt-mode="periodic"]:not([data-ag-pt-shell="1"] *) {
@@ -398,7 +408,7 @@
   grid-template-columns: repeat(18, var(--ag-pt-cell-w));
   gap: var(--ag-pt-gap);
   padding-left: 15px;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-table-row {
@@ -414,7 +424,7 @@
   gap: var(--ag-pt-gap);
   width: 12px;
   flex-shrink: 0;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-axis-num {
@@ -450,8 +460,8 @@
     repeat(2, var(--ag-pt-cell-h));
 }
 
-/* Instant show/hide of cached rows 4-10 & axes without tearing down DOM */
-[data-ag-pt-host="1"][data-ag-pt-scale="compact"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-ext,
+/* Instant show/hide of cached rows 4-10 & axes without tearing down DOM (scoped to rootEl/gridEl) */
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-scale="compact"] .ag-pt-ext,
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-grid[data-ag-pt-scale="compact"] .ag-pt-ext {
   display: none !important;
 }
@@ -872,6 +882,10 @@
   border-style: dashed;
 }
 
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-archive-dex--restricted {
+  border-style: dotted;
+}
+
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-archive-note {
   font-size: 10.5px;
   font-weight: 500 !important;
@@ -966,6 +980,10 @@
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-insp-specimen.is-retired {
   border-style: dashed;
+}
+
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-insp-specimen.is-restricted {
+  border-style: dotted;
 }
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-insp-z {
@@ -1403,6 +1421,12 @@
   border: 1px dashed var(--ag-pt-solid-border);
 }
 
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-badge--restricted {
+  background: var(--ag-pt-surface);
+  color: var(--ag-pt-muted) !important;
+  border: 1px dotted var(--ag-pt-solid-border);
+}
+
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-badge--chronicle {
   background: var(--ag-pt-surface);
   color: var(--ag-pt-muted) !important;
@@ -1441,11 +1465,16 @@
   background: var(--ag-pt-solid-tile);
   border-color: var(--ag-pt-solid-border);
   border-top: 2px solid var(--ag-pt-cat-strip, var(--ag-pt-solid-border));
-  contain: layout style paint;
+  contain: layout style;
 }
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-cell--retired {
   border-style: dashed;
+  border-top-style: solid;
+}
+
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-cell--restricted {
+  border-style: dotted;
   border-top-style: solid;
 }
 
@@ -1516,8 +1545,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
-  padding: 0 1.5px;
+  gap: 1px;
+  padding: 0 1px;
   line-height: 1;
   min-height: 8px;
 }
@@ -1550,13 +1579,13 @@
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-cell-effort {
   font-size: 6.5px;
   font-weight: 700 !important;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.05em;
   line-height: 1.15;
-  padding: 0.5px 2px;
+  padding: 0.5px 1.5px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--ag-pt-cat-color, var(--ag-pt-accent)) 16%, transparent);
   color: var(--ag-pt-cat-color, var(--ag-pt-accent)) !important;
-  max-width: 21px;
+  max-width: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1585,6 +1614,15 @@
   background: transparent;
   box-sizing: border-box;
   opacity: 0.72;
+  flex-shrink: 0;
+}
+
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-cell-resdot {
+  font-size: 7px;
+  line-height: 1;
+  font-weight: 700 !important;
+  color: var(--ag-pt-cat-color, var(--ag-pt-muted)) !important;
+  opacity: 0.78;
   flex-shrink: 0;
 }
 
@@ -1635,7 +1673,7 @@
   font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
   color: var(--ag-pt-locked-fg) !important;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"] .ag-pt-series-label {
@@ -1646,7 +1684,7 @@
   font-size: 9.5px;
   font-weight: 600 !important;
   color: var(--ag-pt-locked-fg) !important;
-  contain: layout style paint;
+  contain: layout style;
 }
 
 /* Orchestrator & Other Models Dock + 1-Click Recipes Bar (#6) */
@@ -2434,9 +2472,13 @@
     var(--ag-pt-shadow) !important;
 }
 
+[data-ag-pt-shell="1"][data-ag-pt-mode="periodic"][data-ag-pt-skin="mendeleev"] [data-ag-pt-shell="1"][data-ag-pt-mode="periodic"],
 [data-ag-pt-shell="1"][data-ag-pt-mode="periodic"][data-ag-pt-skin="mendeleev"] [data-ag-pt-host="1"][data-ag-pt-mode="periodic"] {
   background: transparent !important;
   background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Mineral-pigment archival category colors (Light kraft) */
@@ -2863,7 +2905,14 @@
   border-top-style: solid;
 }
 
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-cell--restricted,
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-insp-specimen.is-restricted {
+  border-style: dotted;
+  border-top-style: solid;
+}
+
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-badge--retired,
+[data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-badge--restricted,
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-badge--chronicle,
 [data-ag-pt-host="1"] .ag-pt-root[data-ag-plugin-ui="1"][data-ag-pt-skin="mendeleev"] .ag-pt-badge--eponym {
   border-radius: 2px;

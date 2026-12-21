@@ -1,13 +1,13 @@
 # Antigravity Periodic Model Picker（模型元素周期表插件）
 
-[![Version](https://img.shields.io/badge/version-1.6.0-3D6470.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.6.1-3D6470.svg)](#)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-60a5fa.svg)](https://doma-umaru.github.io/antigravity-periodic-model-picker/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-4ade80.svg)](#)
 
 面向 **Google Antigravity 2.0**（配合 [`chuanban-antigravity-theme-patch`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)）的非侵入式选模型弹窗增强插件：将原生「模型 / Model」弹出菜单实时重塑为 **118 号标准 IUPAC 元素周期表**，同时完整保留「编排器」、Claude / GPT 等非元素模型、「查看用量」入口及原生思考深度选项。
 
-> **免安装在线试玩**：👉 **[打开 GitHub Pages 交互式 Live Demo](https://doma-umaru.github.io/antigravity-periodic-model-picker/)**（100% 纯前端离线同款代码，支持体验 `ne4`/`h1` 键盘召唤、右键思考深度与 `📌` 配方钉选、`Tab` 物理档案翻面、`18 Ar` 下线编年史、`101 Md` 门捷列夫冠名、`📜 1869 手稿` 皮肤与 `☢` 本地热力图）。
+> **免安装在线试玩**：👉 **[打开 GitHub Pages 交互式 Live Demo](https://doma-umaru.github.io/antigravity-periodic-model-picker/)**（100% 纯前端离线同款代码，支持体验 `ne4`/`h1` 键盘召唤、右键思考深度与 `📌` 配方钉选、`Tab` 物理档案翻面、`18 Ar` 下线 / `22 Ti` 受限编年史、`101 Md` 门捷列夫冠名、`📜 1869 手稿` 皮肤与 `☢` 本地热力图）。
 
 ---
 
@@ -16,14 +16,14 @@
 ### 1. 标准 118 号元素周期表 & 科学美学（v1.6.0）
 
 - **1–18 精简 / 1–118 全表瞬切**：
-  - 默认以 **1–18 前三周期精简视图** 打开，开放的元素模型（如 `Gemini 4 Hydrogen (H)`、`Gemini 4 Carbon (C)`、`Gemini 4 Neon (Ne)`，以及未来更高周期的 `Helium` / `Titanium` / `Gold` 等）在对应原子序数格内按 **原生 IUPAC 化学族系配色** 立体高亮；切到 `1–118` 全表时采用懒挂载扩展模板与视口一体化避让，零卡顿且无底部留白。
+  - 默认以 **1–18 前三周期精简视图** 打开，开放的元素模型（如 `Gemini 4 Hydrogen (H)`、`Gemini Helium (He)`、`Gemini 4 Carbon (C)`、`Gemini 4 Neon (Ne)`，以及未来更高周期的 `Titanium` / `Gold` 等）在对应原子序数格内按 **原生 IUPAC 化学族系配色** 立体高亮；切到 `1–118` 全表时采用懒挂载扩展模板与底部锚定无跳动视口同步，零卡顿、零上跳且无底部留白。
   - **严格尊重元素周期表配色**：包括历史归档与纪念元素在内的全部 118 个元素始终保持各自化学族系原生色带，绝不篡改周期表色彩体系。
 - **真实光学狭缝发射光谱 & 玻尔轨道耦合**：
   - 中庭检视卡（第 3–12 列空腔）左侧展示状态徽章与含 **5 位有效数字 IUPAC 原子量** 的元素标本块；背景融入基于真实 NIST 发射波长（`380–740nm`）的极细光学狭缝竖线光谱，切换模型或思考深度时触发克制的 `290ms` 量子跃迁微光；
   - 右侧贴边半出画 **玻尔电子壳层 + 元素简称原子核 SVG**（轨道运动随思考深度耦合，超高档附加虚线激发态轨道）；编排器则展示 **双原子分子共价键合图**（键级随思考深度变化，点击可在「键合图 ↔ 化学式 `Neₓ + Hₘ`」间自由切换）；独立 `Claude` 模型展示精简水印（如 `Opus 5.5` / `Sonnet 5.5`）。
 - **`Tab` / `档案` 物理档案翻面、模型编年史 & 门捷列夫冠名标记**：
   - 悬停任意元素按 `Tab` 或点右上角 **`档案`**，翻转查看全部 118 号元素的电子排布（含 `Cr`/`Cu`/`Au` 等 Aufbau 过渡金属特例）、鲍林电负性、常温物态与化学发现年份；
-  - 内置 **Gemini 4 官方模型编年史**：在役元素（`1 H` `2026-11-12`、`6 C` `2026-11-10`、`10 Ne` `2026-11-18`）展示发布日期；已下线的首发元素 **`18 Ar`（Gemini 4 Argon）** 以原生稀有气体蓝系虚线框标记 **`已下线`** 与 **`2026-09-30 首发 → 2026-12-15 下线 · Carbon 接替`** 归档编年史；
+  - 内置 **Gemini 元素模型官方编年史**：在役元素（`1 H` `2026-11-12`、`2 He` `2026-12-18`、`6 C` `2026-11-10`、`10 Ne` `2026-11-18`）展示发布日期；已下线的首发元素 **`18 Ar`（Gemini 4 Argon）** 以原生稀有气体虚线框标记 **`已下线`** 与 **`2026-09-30 首发 → 2026-12-15 下线 · Carbon 接替`**；仅向授权安全防御机构定向开放的 **`22 Ti`（Gemini Titanium）** 以原生过渡金属点线框标记 **`受限开放`** 与 **`2026-12-16 发布 · Fairwind Beacon 安全防御专用`**；
   - 周期表唯一以门捷列夫命名的 **`101 Md`（钔 / Mendelevium）** 附带原生锕系配色的低调 **`✦ 门捷列夫冠名`** 纪念徽记。
 - **双科学主题皮肤（`⚗ 实验室` ↔ `📜 1869 手稿`）**：
   - **`📜 1869 手稿`** 采用 100% 离线 SVG 纤维牛皮纸纹理 + 118 元素俄文手写体（`Опытъ системы элементовъ` / `1869 · СПб`），并专门针对深/浅色客户端分别调校为 **「深焙烟熏牛皮纸」**（深色护眼不刺眼）与 **「经典日光牛皮纸」**（浅色复古手稿质感）。
@@ -73,7 +73,7 @@ node install.mjs uninstall
 
 ### 方式二：直接下载 Release 压缩包
 
-1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.6.0.zip`）。
+1. 前往仓库的 [Releases 页面](https://github.com/Doma-Umaru/antigravity-periodic-model-picker/releases) 下载最新压缩包（如 `antigravity-periodic-model-picker-v1.6.1.zip`）。
 2. 解压到本地任意目录后，在该目录打开终端并执行：
 
 ```bash
@@ -88,7 +88,7 @@ node install.mjs install
 
 - **在线试玩（GitHub Pages）**：直接访问 [https://doma-umaru.github.io/antigravity-periodic-model-picker/](https://doma-umaru.github.io/antigravity-periodic-model-picker/)（由 `.github/workflows/pages.yml` 自动部署）。
 - **本地离线预览**：双击或在浏览器打开仓库根目录的 [`preview.html`](preview.html)，即可完整体验深浅主题、中英切换、双皮肤、键盘直切、配方钉选、热力图与「模拟未来更多元素模型」。
-- **运行自动化测试（15 项单元测试，零依赖）**：
+- **运行自动化测试（16 项单元测试，零依赖）**：
 
 ```bash
 npm test
@@ -106,7 +106,7 @@ antigravity-periodic-model-picker/
 ├── periodic-model-picker.css    # 周期表、中庭检视卡、1869 手稿皮肤与右键菜单样式
 ├── install.mjs                  # 幂等安装 / 状态检查 / 无损卸载 CLI
 ├── preview.html                 # GitHub Pages 在线 Demo & 本地离线交互预览页
-├── test/test.mjs                # Node 自动化测试套件（15 项测试，零依赖）
+├── test/test.mjs                # Node 自动化测试套件（16 项测试，零依赖）
 ├── .github/workflows/
 │   ├── pages.yml                # GitHub Pages 在线 Demo 自动构建部署工作流
 │   └── release.yml              # 打 tag 自动测试并发布 Release 压缩包工作流

@@ -1,5 +1,5 @@
 /**
- * Antigravity Periodic Model Picker (v1.6.0)
+ * Antigravity Periodic Model Picker (v1.6.1)
  * Transforms Antigravity 2.0's native model selector popover into an interactive
  * 118-element Periodic Table model picker while keeping Orchestrator, Claude/GPT,
  * and native footer/submenu controls intact.
@@ -10,7 +10,7 @@
 (function initPeriodicModelPicker(ctxArg, bootArg) {
   'use strict';
 
-  var PLUGIN_VERSION = '1.6.0';
+  var PLUGIN_VERSION = '1.6.1';
   var STORAGE_VIEW_KEY = 'ag_pt_view';
   var STORAGE_SCALE_KEY = 'ag_pt_scale_v2';
   var STORAGE_SKIN_KEY = 'ag_pt_skin';
@@ -540,7 +540,7 @@
 
   var ELEMENT_ARCHIVE_NOTES = {
     1: { zh: '宇宙最轻元素 · 巴尔末四线光谱', en: 'Lightest element · 4-line Balmer spectrum' },
-    2: { zh: '极低沸点超流稀有气体 · 第一周期满壳层', en: 'Ultra-low boiling superfluid noble gas · filled 1s shell' },
+    2: { zh: '超流稀有气体 · 第一周期满壳层', en: 'Superfluid noble gas · filled 1s shell' },
     3: { zh: '最轻碱金属 · 密度最低的固态单质元素', en: 'Lightest alkali metal · lowest-density solid element' },
     6: { zh: '四价共价骨架 · 金刚石与石墨核心', en: 'Tetravalent backbone · diamond & graphite' },
     7: { zh: '三键稳态双原子气 · 地球大气占比 78%', en: 'Triple-bonded diatomic gas · 78% of Earth’s atmosphere' },
@@ -564,7 +564,7 @@
     118: { zh: '第 7 周期末席人工超重元素 · 半衰期约 0.7 毫秒', en: 'Period-7 superheavy finale · ~0.7 ms half-life' }
   };
 
-  // Official Gemini 4 element model chronicles (active & retired)
+  // Official Gemini element model chronicles (active, retired & restricted)
   var MODEL_CHRONICLES = {
     1: {
       model: 'Gemini 4 Hydrogen',
@@ -573,6 +573,14 @@
       status: 'active',
       zh: '2026-11-12 发布 · Gemini 4 轻量高速执行模型',
       en: 'Released 2026-11-12 · Fast lightweight Gemini 4 model'
+    },
+    2: {
+      model: 'Gemini Helium',
+      released: '2026-12-18',
+      retired: '',
+      status: 'active',
+      zh: '2026-12-18 发布 · 高效轻量与高吞吐执行模型',
+      en: 'Released 2026-12-18 · High-efficiency fast execution model'
     },
     6: {
       model: 'Gemini 4 Carbon',
@@ -601,6 +609,17 @@
       en: '2026-09-30 → Retired 2026-12-15 · Succeeded by Carbon',
       zhDetail: '2026-09-30 首发（10-13 公测）→ 2026-12-15 下线，由 Carbon 接替',
       enDetail: 'Released 2026-09-30 (GA Oct 13) → Retired 2026-12-15 (succeeded by Carbon)'
+    },
+    22: {
+      model: 'Gemini Titanium',
+      released: '2026-12-16',
+      retired: '',
+      status: 'restricted',
+      program: 'Fairwind Beacon',
+      zh: '2026-12-16 发布 · Fairwind Beacon 安全防御专用',
+      en: '2026-12-16 · Fairwind Beacon cyber defense',
+      zhDetail: '2026-12-16 发布 · 网络安全防御专用模型，仅通过 Fairwind Beacon 定向开放（不面向公众）',
+      enDetail: 'Released 2026-12-16 · Frontier cybersecurity model restricted to vetted Fairwind Beacon partners'
     }
   };
 
@@ -619,9 +638,18 @@
       retired: rec.retired || '',
       status: rec.status,
       successor: rec.successor || '',
+      program: rec.program || '',
       summary: zh ? rec.zh : rec.en,
       detail: zh ? rec.zhDetail || rec.zh : rec.enDetail || rec.en
     };
+  }
+
+  function formatCompactChronicleMonth(isoDate) {
+    var s = String(isoDate || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return s.slice(0, 4) + '.' + s.slice(5, 7);
+    }
+    return s;
   }
 
   function isMendeleevEponym(z) {
@@ -737,7 +765,7 @@
 
   var ELEMENT_EN_REGEX = new RegExp('\\b(' + ENGLISH_NAME_LIST.join('|') + ')\\b', 'i');
   var ZH_GEMINI_ELEMENT_REGEX =
-    /Gemini\s+[\d.]+\s*([氢氦锂铍硼碳氮氧氟氖钠镁铝硅磷硫氯氩钾钙钪钛钒铬锰铁钴镍铜锌镓锗砷硒溴氪铷锶钇锆铌钼锝钌铑钯银镉铟锡锑碲碘氙铯钡镧铈镨钕钷钐铕钆铽镝钬铒铥镱镥铪钽钨铼锇铱铂金汞铊铅铋钋砹氡钫镭锕钍镤铀镎钚镅锔锫锎锿镄钔锘铹])/i;
+    /Gemini\s+(?:[\d.]+\s*)?([氢氦锂铍硼碳氮氧氟氖钠镁铝硅磷硫氯氩钾钙钪钛钒铬锰铁钴镍铜锌镓锗砷硒溴氪铷锶钇锆铌钼锝钌铑钯银镉铟锡锑碲碘氙铯钡镧铈镨钕钷钐铕钆铽镝钬铒铥镱镥铪钽钨铼锇铱铂金汞铊铅铋钋砹氡钫镭锕钍镤铀镎钚镅锔锫锎锿镄钔锘铹])/i;
 
   var CATEGORY_META = {
     'nonmetal': { zh: '非金属', en: 'Reactive Nonmetal' },
@@ -766,6 +794,7 @@
       badgeUnlocked: '已解锁',
       badgeLocked: '未解锁',
       badgeRetired: '已下线',
+      badgeRestricted: '受限开放',
       badgeMendeleev: '✦ 门捷列夫冠名',
       badgeOrchestrator: '编排器',
       elementSub: function (el, catLabel) {
@@ -819,11 +848,15 @@
       dexArchiveLabel: '收录',
       chronicleShipLabel: '发布',
       chronicleSpanLabel: '服役',
+      chronicleRestrictedLabel: '受限',
       mendeleevArchiveLabel: '冠名',
       mendeleevArchiveVal: '门捷列夫',
       mendeleevNote: '1955 年合成 · 为纪念周期律发现者门捷列夫而冠名',
       chronicleRetiredHint: function (ch) {
         return ch.released + ' 首发 → ' + ch.retired + ' 下线 · ' + ch.successor + ' 接替';
+      },
+      chronicleRestrictedHint: function (ch) {
+        return ch.summary;
       },
       chronicleShipTitle: function (ch, localSeen) {
         return (
@@ -837,8 +870,14 @@
       chronicleRetiredTitle: function (ch) {
         return '模型编年史 · ' + ch.model + '：' + (ch.detail || ch.summary);
       },
+      chronicleRestrictedTitle: function (ch) {
+        return '模型编年史 · ' + ch.model + '：' + (ch.detail || ch.summary);
+      },
       retiredTileTitle: function (el, ch) {
         return el.z + ' ' + el.sym + ' · ' + ch.model + '（已下线 ' + ch.released + ' → ' + ch.retired + '）';
+      },
+      restrictedTileTitle: function (el, ch) {
+        return el.z + ' ' + el.sym + ' · ' + ch.model + '（受限开放 · ' + ch.released + ' · ' + (ch.program || '定向通道') + '）';
       },
       eponymTileTitle: function (el) {
         return el.z + ' ' + el.sym + ' · ' + el.zh + ' · 门捷列夫冠名元素 (1955)';
@@ -865,6 +904,7 @@
       badgeUnlocked: 'Unlocked',
       badgeLocked: 'Locked',
       badgeRetired: 'Retired',
+      badgeRestricted: 'Restricted',
       badgeMendeleev: '✦ Mendeleev Eponym',
       badgeOrchestrator: 'Orchestrator',
       elementSub: function (el, catLabel) {
@@ -918,11 +958,15 @@
       dexArchiveLabel: 'Seen',
       chronicleShipLabel: 'Ship',
       chronicleSpanLabel: 'Span',
+      chronicleRestrictedLabel: 'Limit',
       mendeleevArchiveLabel: 'Eponym',
       mendeleevArchiveVal: 'Mendeleev',
       mendeleevNote: 'Synthesized 1955 · Named for Dmitri Mendeleev',
       chronicleRetiredHint: function (ch) {
         return ch.released + ' → Retired ' + ch.retired + ' (→ ' + ch.successor + ')';
+      },
+      chronicleRestrictedHint: function (ch) {
+        return ch.summary;
       },
       chronicleShipTitle: function (ch, localSeen) {
         return (
@@ -936,8 +980,14 @@
       chronicleRetiredTitle: function (ch) {
         return 'Model Chronicle · ' + ch.model + ': ' + (ch.detail || ch.summary);
       },
+      chronicleRestrictedTitle: function (ch) {
+        return 'Model Chronicle · ' + ch.model + ': ' + (ch.detail || ch.summary);
+      },
       retiredTileTitle: function (el, ch) {
         return el.z + ' ' + el.sym + ' · ' + ch.model + ' (Retired ' + ch.released + ' → ' + ch.retired + ')';
+      },
+      restrictedTileTitle: function (el, ch) {
+        return el.z + ' ' + el.sym + ' · ' + ch.model + ' (Restricted · ' + ch.released + ' · ' + (ch.program || 'Vetted') + ')';
       },
       eponymTileTitle: function (el) {
         return el.z + ' ' + el.sym + ' · ' + el.en + ' · Named for Dmitri Mendeleev (1955)';
@@ -2787,9 +2837,24 @@
       rowEl.getAttribute('data-selected') === 'true';
 
     var textHasCheck = /[✓✔]/.test(rowEl.textContent || '');
-    var matchesTrigger =
-      Boolean(triggerTextNorm) &&
-      normalizeText(parsed.cleanName).toLowerCase() === normalizeText(triggerTextNorm).toLowerCase();
+    var triggerParsed = triggerTextNorm ? parseModelRowText(triggerTextNorm) : null;
+    var matchesTrigger = false;
+    if (triggerTextNorm) {
+      var cleanLow = normalizeText(parsed.cleanName).toLowerCase();
+      var trigRawLow = normalizeText(triggerTextNorm).toLowerCase();
+      var trigCleanLow = triggerParsed ? normalizeText(triggerParsed.cleanName).toLowerCase() : '';
+      if (cleanLow && (cleanLow === trigRawLow || (trigCleanLow && cleanLow === trigCleanLow))) {
+        matchesTrigger = true;
+      } else if (
+        triggerParsed &&
+        Boolean(parsed.isOrchestrator) === Boolean(triggerParsed.isOrchestrator) &&
+        parsed.element &&
+        triggerParsed.element &&
+        parsed.element.z === triggerParsed.element.z
+      ) {
+        matchesTrigger = true;
+      }
+    }
 
     var isActive = isCheckedAttr || hasCheckSvg || textHasCheck || matchesTrigger;
 
@@ -2886,8 +2951,24 @@
   function getTriggerModelText() {
     if (!doc || !doc.querySelector) return '';
     var trigger = doc.querySelector('[data-testid="model-selector-trigger"]');
-    if (!trigger) return '';
-    return normalizeText(trigger.textContent || '');
+    if (trigger) {
+      return extractSpacedText(trigger);
+    }
+    if (doc.querySelectorAll) {
+      var openBtns = doc.querySelectorAll('button[aria-expanded="true"], button[data-state="open"]');
+      for (var i = 0; i < openBtns.length; i++) {
+        var b = openBtns[i];
+        if (b.closest && b.closest('[data-ag-plugin-ui], [data-ag-pt-host]')) continue;
+        var txt = extractSpacedText(b);
+        if (txt && txt.length <= 60) {
+          var p = parseModelRowText(txt);
+          if (p && (p.element || p.family === 'claude' || p.family === 'gpt' || p.isOrchestrator)) {
+            return txt;
+          }
+        }
+      }
+    }
+    return '';
   }
 
   function findNativeHeader(popoverEl, firstRowEl) {
@@ -4518,9 +4599,8 @@
     var vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
     var cur = popoverEl.parentElement;
     var depth = 0;
-    var shellCount = 0;
 
-    while (cur && cur.nodeType === 1 && depth < 4) {
+    while (cur && cur.nodeType === 1 && depth < 10) {
       if (cur === doc.body || cur === doc.documentElement) break;
       var curId = cur.getAttribute ? cur.getAttribute('id') : '';
       if (curId === 'root' || curId === 'app') break;
@@ -4531,16 +4611,39 @@
         break;
       }
 
+      var curDisplay = '';
+      if (typeof getComputedStyle === 'function') {
+        try {
+          curDisplay = getComputedStyle(cur).display || '';
+        } catch (eDisp) {}
+      }
+      if (curDisplay === 'contents') {
+        cur = cur.parentElement;
+        depth++;
+        continue;
+      }
+
       var pos = getElementPosition(cur);
       var rect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null;
       var isZeroBox = Boolean(rect && rect.width === 0 && rect.height === 0);
       var isFullscreen = Boolean(rect && rect.width >= vw * 0.85 && rect.height >= vh * 0.85);
 
+      var hasInlineTransform = Boolean(
+        (cur.style &&
+          ((typeof cur.style.getPropertyValue === 'function' && cur.style.getPropertyValue('transform')) ||
+            cur.style.transform)) ||
+          (cur.getAttribute && /(?:^|;)\s*transform\s*:/i.test(cur.getAttribute('style') || ''))
+      );
       var isPopperWrapper = Boolean(
-        (cur.hasAttribute && cur.hasAttribute('data-radix-popper-content-wrapper')) || pos === 'fixed'
+        (cur.hasAttribute &&
+          (cur.hasAttribute('data-radix-popper-content-wrapper') ||
+            cur.hasAttribute('data-floating-ui-positioner') ||
+            cur.hasAttribute('data-base-ui-positioner'))) ||
+          pos === 'fixed' ||
+          (pos === 'absolute' && hasInlineTransform)
       );
 
-      // Rule A: Never walk above a position:fixed element or Radix popper wrapper
+      // Rule A: Never walk above a position:fixed / transformed position:absolute / Radix popper wrapper
       if (isPopperWrapper) {
         if (!isZeroBox && !isFullscreen) {
           result.push({ el: cur, role: 'popper' });
@@ -4561,10 +4664,7 @@
         break;
       }
 
-      if (shellCount < 2) {
-        result.push({ el: cur, role: 'shell' });
-        shellCount++;
-      }
+      result.push({ el: cur, role: 'shell' });
 
       cur = cur.parentElement;
       depth++;
@@ -5317,8 +5417,103 @@
     return svg;
   }
 
-  function clampPopoverToViewport(clampTargetEl) {
-    if (!clampTargetEl || typeof window === 'undefined') return;
+  function applyClampShift(clampTargetEl, dx, dy) {
+    if (!clampTargetEl) return;
+    var rx = Math.round(dx || 0);
+    var ry = Math.round(dy || 0);
+    var curDx = clampTargetEl._agPtShiftX || 0;
+    var curDy = clampTargetEl._agPtShiftY || 0;
+    if (rx === curDx && ry === curDy) return;
+
+    clampTargetEl._agPtShiftX = rx;
+    clampTargetEl._agPtShiftY = ry;
+    if (rx === 0 && ry === 0) {
+      clampTargetEl.style.removeProperty('translate');
+    } else {
+      clampTargetEl.style.setProperty('translate', rx + 'px ' + ry + 'px');
+    }
+  }
+
+  function computeAndApplyViewportClamp(clampTargetEl, deferUpwardShift) {
+    if (!clampTargetEl || typeof window === 'undefined') return false;
+    if (clampTargetEl.getAttribute('data-ag-pt-mode') !== 'periodic') {
+      clampTargetEl.style.removeProperty('translate');
+      clampTargetEl.style.removeProperty('--ag-pt-shift-x');
+      clampTargetEl.style.removeProperty('--ag-pt-shift-y');
+      clampTargetEl._agPtShiftX = 0;
+      clampTargetEl._agPtShiftY = 0;
+      return false;
+    }
+    if (!clampTargetEl.isConnected || typeof clampTargetEl.getBoundingClientRect !== 'function') return false;
+
+    var rect = clampTargetEl.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) return false;
+
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 800;
+
+    var curDx = clampTargetEl._agPtShiftX || 0;
+    var curDy = clampTargetEl._agPtShiftY || 0;
+    var rawLeft = rect.left - curDx;
+    var rawRight = rect.right - curDx;
+    var rawTop = rect.top - curDy;
+    var rawBottom = rect.bottom - curDy;
+
+    // Ignore Radix's initial offscreen pre-measure sentinel (e.g. translate(0, -200%))
+    if (rawBottom <= -vh * 0.25 || rawTop >= vh * 1.5) {
+      applyClampShift(clampTargetEl, 0, 0);
+      return false;
+    }
+
+    var margin = 14;
+    var dx = 0;
+    var dy = 0;
+
+    if (rawRight > vw - margin) {
+      dx = vw - margin - rawRight;
+    }
+    if (rawLeft + dx < margin) {
+      dx = margin - rawLeft;
+    }
+    if (!deferUpwardShift && rawBottom > vh - margin) {
+      dy = vh - margin - rawBottom;
+    }
+    if (rawTop + dy < margin) {
+      dy = margin - rawTop;
+    }
+
+    applyClampShift(clampTargetEl, dx, dy);
+    return true;
+  }
+
+  function getPopperPositionSignature(popperEl) {
+    if (!popperEl) return '';
+    var st = popperEl.style;
+    if (st && typeof st.getPropertyValue === 'function') {
+      var sig =
+        (st.getPropertyValue('transform') || '') +
+        '|' +
+        (st.getPropertyValue('top') || '') +
+        '|' +
+        (st.getPropertyValue('bottom') || '') +
+        '|' +
+        (st.getPropertyValue('left') || '') +
+        '|' +
+        (st.getPropertyValue('right') || '') +
+        '|' +
+        (st.getPropertyValue('inset') || '');
+      if (sig !== '|||||') return sig;
+    }
+    if (popperEl.getAttribute) {
+      var rawStyle = String(popperEl.getAttribute('style') || '');
+      var mPos = rawStyle.match(/(?:transform|top|bottom|left|right|inset)\s*:[^;]+/gi);
+      return mPos ? mPos.join(';') : '';
+    }
+    return '';
+  }
+
+  function clearClampTimers(clampTargetEl) {
+    if (!clampTargetEl) return;
     if (clampTargetEl._agPtClampRaf && typeof cancelAnimationFrame === 'function') {
       try {
         cancelAnimationFrame(clampTargetEl._agPtClampRaf);
@@ -5329,7 +5524,71 @@
       clearTimeout(clampTargetEl._agPtClampTimer);
       clampTargetEl._agPtClampTimer = null;
     }
+    if (clampTargetEl._agPtSettleTimer) {
+      clearTimeout(clampTargetEl._agPtSettleTimer);
+      clampTargetEl._agPtSettleTimer = null;
+    }
+  }
+
+  function detachPopperSyncObserver(clampTargetEl) {
+    if (!clampTargetEl) return;
+    clearClampTimers(clampTargetEl);
+    if (clampTargetEl._agPtPopperObs) {
+      try {
+        clampTargetEl._agPtPopperObs.disconnect();
+      } catch (e) {}
+      clampTargetEl._agPtPopperObs = null;
+    }
+    clampTargetEl._agPtPopperEl = null;
+    clampTargetEl._agPtPopperPosSig = '';
+    clampTargetEl._agPtDeferVertical = false;
+  }
+
+  function attachPopperSyncObserver(clampTargetEl, popperEl) {
+    detachPopperSyncObserver(clampTargetEl);
+    if (!clampTargetEl || !popperEl || popperEl === clampTargetEl) return;
+    clampTargetEl._agPtPopperEl = popperEl;
+    clampTargetEl._agPtPopperPosSig = getPopperPositionSignature(popperEl);
+    if (typeof MutationObserver !== 'function') return;
+    try {
+      var obs = new MutationObserver(function () {
+        if (!clampTargetEl || !clampTargetEl.isConnected) {
+          detachPopperSyncObserver(clampTargetEl);
+          return;
+        }
+        var nextSig = getPopperPositionSignature(popperEl);
+        var posChanged = nextSig !== clampTargetEl._agPtPopperPosSig;
+        clampTargetEl._agPtPopperPosSig = nextSig;
+
+        // While deferring vertical clamp during a height resize (e.g. 1-18 -> 1-118),
+        // ignore non-positional CSS variable updates (e.g. --radix-popper-available-height)
+        // so we never apply a premature vertical shift before Radix updates transform!
+        if (clampTargetEl._agPtDeferVertical && !posChanged) {
+          return;
+        }
+        clampTargetEl._agPtDeferVertical = false;
+        computeAndApplyViewportClamp(clampTargetEl, false);
+
+        // Always keep a trailing settle check so multi-step Radix commits never leave stale translate
+        if (clampTargetEl._agPtSettleTimer) {
+          clearTimeout(clampTargetEl._agPtSettleTimer);
+        }
+        clampTargetEl._agPtSettleTimer = setTimeout(function () {
+          clampTargetEl._agPtSettleTimer = null;
+          if (!clampTargetEl || !clampTargetEl.isConnected) return;
+          computeAndApplyViewportClamp(clampTargetEl, false);
+        }, 120);
+      });
+      obs.observe(popperEl, { attributes: true, attributeFilter: ['style'] });
+      clampTargetEl._agPtPopperObs = obs;
+    } catch (eObs) {}
+  }
+
+  function clampPopoverToViewport(clampTargetEl, opts) {
+    if (!clampTargetEl || typeof window === 'undefined') return;
+    clearClampTimers(clampTargetEl);
     if (clampTargetEl.getAttribute('data-ag-pt-mode') !== 'periodic') {
+      clampTargetEl._agPtDeferVertical = false;
       clampTargetEl.style.removeProperty('translate');
       clampTargetEl.style.removeProperty('--ag-pt-shift-x');
       clampTargetEl.style.removeProperty('--ag-pt-shift-y');
@@ -5337,51 +5596,48 @@
       clampTargetEl._agPtShiftY = 0;
       return;
     }
+
+    var deferVertical = Boolean(opts && opts.deferVertical && clampTargetEl._agPtPopperEl);
+    clampTargetEl._agPtDeferVertical = deferVertical;
+
+    if (deferVertical) {
+      // Clear any stale vertical shift right away while keeping horizontal alignment intact;
+      // let Radix/Floating UI reposition popperEl cleanly in one piece with zero double-jump,
+      // then reconcile vertical viewport bounds once popperEl moves (or after settle timeout).
+      if (clampTargetEl._agPtShiftY) {
+        applyClampShift(clampTargetEl, clampTargetEl._agPtShiftX || 0, 0);
+      }
+      clampTargetEl._agPtPopperPosSig = getPopperPositionSignature(clampTargetEl._agPtPopperEl);
+
+      var runHorizOnly = function () {
+        clampTargetEl._agPtClampRaf = null;
+        if (!clampTargetEl || !clampTargetEl.isConnected) return;
+        computeAndApplyViewportClamp(clampTargetEl, clampTargetEl._agPtDeferVertical);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        clampTargetEl._agPtClampRaf = requestAnimationFrame(runHorizOnly);
+      } else {
+        runHorizOnly();
+      }
+      clampTargetEl._agPtClampTimer = setTimeout(function () {
+        clampTargetEl._agPtClampTimer = null;
+        if (!clampTargetEl || !clampTargetEl.isConnected) return;
+        clampTargetEl._agPtDeferVertical = false;
+        computeAndApplyViewportClamp(clampTargetEl, false);
+      }, 95);
+      clampTargetEl._agPtSettleTimer = setTimeout(function () {
+        clampTargetEl._agPtSettleTimer = null;
+        if (!clampTargetEl || !clampTargetEl.isConnected) return;
+        clampTargetEl._agPtDeferVertical = false;
+        computeAndApplyViewportClamp(clampTargetEl, false);
+      }, 210);
+      return;
+    }
+
     var runClamp = function () {
       clampTargetEl._agPtClampRaf = null;
       if (!clampTargetEl || !clampTargetEl.isConnected) return;
-      if (typeof clampTargetEl.getBoundingClientRect !== 'function') return;
-
-      var rect = clampTargetEl.getBoundingClientRect();
-      if (!rect || (rect.width === 0 && rect.height === 0)) return;
-
-      var curDx = clampTargetEl._agPtShiftX || 0;
-      var curDy = clampTargetEl._agPtShiftY || 0;
-      var rawLeft = rect.left - curDx;
-      var rawRight = rect.right - curDx;
-      var rawTop = rect.top - curDy;
-      var rawBottom = rect.bottom - curDy;
-
-      var vw = window.innerWidth || 1280;
-      var vh = window.innerHeight || 800;
-      var margin = 14;
-      var dx = 0;
-      var dy = 0;
-
-      if (rawRight > vw - margin) {
-        dx = vw - margin - rawRight;
-      }
-      if (rawLeft + dx < margin) {
-        dx = margin - rawLeft;
-      }
-      if (rawBottom > vh - margin) {
-        dy = vh - margin - rawBottom;
-      }
-      if (rawTop + dy < margin) {
-        dy = margin - rawTop;
-      }
-
-      dx = Math.round(dx);
-      dy = Math.round(dy);
-      if (dx === curDx && dy === curDy) return;
-
-      clampTargetEl._agPtShiftX = dx;
-      clampTargetEl._agPtShiftY = dy;
-      if (dx === 0 && dy === 0) {
-        clampTargetEl.style.removeProperty('translate');
-      } else {
-        clampTargetEl.style.setProperty('translate', dx + 'px ' + dy + 'px');
-      }
+      computeAndApplyViewportClamp(clampTargetEl, false);
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -5389,7 +5645,11 @@
       clampTargetEl._agPtClampTimer = setTimeout(function () {
         clampTargetEl._agPtClampTimer = null;
         runClamp();
-      }, 60);
+      }, 75);
+      clampTargetEl._agPtSettleTimer = setTimeout(function () {
+        clampTargetEl._agPtSettleTimer = null;
+        runClamp();
+      }, 180);
     } else {
       runClamp();
     }
@@ -5399,6 +5659,7 @@
     var t = I18N[lang] || I18N.en;
     var chronicle = MODEL_CHRONICLES[elem.z] || null;
     var isRetired = Boolean(!entry && !orchEntry && chronicle && chronicle.status === 'retired');
+    var isRestricted = Boolean(!entry && !orchEntry && chronicle && chronicle.status === 'restricted');
     var isEponym = elem.z === MENDELEEV_EPONYM_Z;
 
     var cellEl = doc.createElement(entry ? 'button' : 'div');
@@ -5407,6 +5668,7 @@
       (entry ? 'ag-pt-cell--unlocked' : 'ag-pt-cell--locked') +
       (entry && entry.isActive ? ' ag-pt-cell--active' : '') +
       (isRetired ? ' ag-pt-cell--retired' : '') +
+      (isRestricted ? ' ag-pt-cell--restricted' : '') +
       (isEponym ? ' ag-pt-cell--eponym' : '') +
       (isExt ? ' ag-pt-ext' : '');
     if (entry) {
@@ -5414,6 +5676,8 @@
       cellEl.setAttribute('title', entry.parsed.cleanName);
     } else if (isRetired) {
       cellEl.setAttribute('title', t.retiredTileTitle(elem, chronicle));
+    } else if (isRestricted) {
+      cellEl.setAttribute('title', t.restrictedTileTitle(elem, chronicle));
     } else if (isEponym) {
       cellEl.setAttribute('title', t.eponymTileTitle(elem));
     } else {
@@ -5428,6 +5692,9 @@
     if (isRetired) {
       cellEl.setAttribute('data-ag-pt-retired', '1');
     }
+    if (isRestricted) {
+      cellEl.setAttribute('data-ag-pt-restricted', '1');
+    }
     if (isEponym) {
       cellEl.setAttribute('data-ag-pt-eponym', 'mendeleev');
     }
@@ -5436,7 +5703,7 @@
     }
 
     var zEl = createEl('div', 'ag-pt-cell-z', elem.z);
-    if (entry || orchEntry || isRetired || isEponym) {
+    if (entry || orchEntry || isRetired || isRestricted || isEponym) {
       var cellTop = createEl('div', 'ag-pt-cell-top');
       cellTop.appendChild(zEl);
       if (entry) {
@@ -5453,6 +5720,10 @@
         var retDot = createEl('div', 'ag-pt-cell-retdot');
         retDot.setAttribute('aria-hidden', 'true');
         cellTop.appendChild(retDot);
+      } else if (isRestricted) {
+        var resDot = createEl('div', 'ag-pt-cell-resdot', '◇');
+        resDot.setAttribute('aria-hidden', 'true');
+        cellTop.appendChild(resDot);
       } else if (isEponym) {
         var epMark = createEl('div', 'ag-pt-cell-eponym', '✦');
         epMark.setAttribute('aria-hidden', 'true');
@@ -5499,7 +5770,14 @@
   var extTemplateCache = Object.create(null);
 
   function getStaticExtendedTemplate(lang, t) {
-    if (extTemplateCache[lang]) return extTemplateCache[lang];
+    var existing = extTemplateCache[lang];
+    if (
+      existing &&
+      ((existing.childNodes && existing.childNodes.length > 0) ||
+        (existing.children && existing.children.length > 0))
+    ) {
+      return existing;
+    }
     var useFrag = typeof doc.createDocumentFragment === 'function';
     var container = useFrag ? doc.createDocumentFragment() : createEl('div');
     appendFBlockMarkers(container, t, true);
@@ -5526,14 +5804,19 @@
     if (initialMaxRow === 3 && compactMaxRow === 3 && !hasHeavyEntry) {
       var cached = getStaticExtendedTemplate(lang, t);
       if (cached && typeof cached.cloneNode === 'function' && cached.nodeType === 11) {
-        gridEl.appendChild(cached.cloneNode(true));
-        return;
+        var cloned = cached.cloneNode(true);
+        if (cloned && cloned.childNodes && cloned.childNodes.length > 0) {
+          gridEl.appendChild(cloned);
+          return;
+        }
       }
       var children = cached ? cached.children : [];
-      for (var c = 0; c < children.length; c++) {
-        gridEl.appendChild(children[c].cloneNode(true));
+      if (children && children.length > 0) {
+        for (var c = 0; c < children.length; c++) {
+          gridEl.appendChild(children[c].cloneNode(true));
+        }
+        return;
       }
-      return;
     }
 
     var useFrag = typeof doc.createDocumentFragment === 'function';
@@ -5659,13 +5942,17 @@
 
     var ancestors = collectShellAncestors(popoverEl);
     var clampTargetEl = popoverEl;
+    var popperEl = null;
     for (var cIdx = 0; cIdx < ancestors.length; cIdx++) {
       if (ancestors[cIdx].role === 'shell') {
         clampTargetEl = ancestors[cIdx].el;
+      } else if (ancestors[cIdx].role === 'popper' && !popperEl) {
+        popperEl = ancestors[cIdx].el;
       }
     }
 
     if (clampTargetEl !== popoverEl) {
+      detachPopperSyncObserver(popoverEl);
       popoverEl.removeAttribute('data-ag-pt-clamp-target');
       popoverEl.style.removeProperty('translate');
       popoverEl.style.removeProperty('--ag-pt-shift-x');
@@ -5676,7 +5963,13 @@
 
     for (var aIdx = 0; aIdx < ancestors.length; aIdx++) {
       var anc = ancestors[aIdx];
+      // Prevent any stale outer host marker from leaking compact-scale rules onto this popover
+      if (anc.el.hasAttribute && anc.el.hasAttribute('data-ag-pt-host')) {
+        anc.el.removeAttribute('data-ag-pt-host');
+        anc.el.removeAttribute('data-ag-pt-scale');
+      }
       if (anc.el !== clampTargetEl) {
+        detachPopperSyncObserver(anc.el);
         anc.el.removeAttribute('data-ag-pt-clamp-target');
         anc.el.style.removeProperty('translate');
         anc.el.style.removeProperty('--ag-pt-shift-x');
@@ -5696,6 +5989,7 @@
 
     // Clamp outermost unified visual shell (or popoverEl if no shell) so footer & table move together
     clampTargetEl.setAttribute('data-ag-pt-clamp-target', '1');
+    attachPopperSyncObserver(clampTargetEl, popperEl);
 
     // Remove previous plugin UI inside this popover BEFORE scanning native header & building fresh DOM
     var existingRoots = popoverEl.querySelectorAll('.ag-pt-root[data-ag-plugin-ui="1"]');
@@ -5719,6 +6013,7 @@
     rootEl.setAttribute('data-ag-plugin-ui', '1');
     rootEl.setAttribute('data-ag-no-i18n', '1');
     rootEl.setAttribute('data-ag-pt-lang', lang);
+    rootEl.setAttribute('data-ag-pt-scale', scaleMode);
     rootEl.setAttribute('data-ag-pt-skin', skinMode);
     rootEl.setAttribute('data-ag-pt-heatmap', heatmapMode ? '1' : '0');
 
@@ -6058,6 +6353,7 @@
       // Left Column: Status Badge above Element Specimen Card
       var chronicle = elMeta ? getElementChronicle(elMeta.z, lang) : null;
       var isRetired = Boolean(!modelEntry && chronicle && chronicle.status === 'retired');
+      var isRestricted = Boolean(!modelEntry && chronicle && chronicle.status === 'restricted');
       var isEponym = Boolean(elMeta && elMeta.z === MENDELEEV_EPONYM_Z);
       var seenRec = elMeta && dexState && dexState.seen ? dexState.seen[String(elMeta.z)] : null;
 
@@ -6072,6 +6368,10 @@
         var retBadge = createEl('span', 'ag-pt-badge ag-pt-badge--retired ag-pt-badge--status', t.badgeRetired);
         retBadge.setAttribute('data-ag-pt-status', 'retired');
         leftCol.appendChild(retBadge);
+      } else if (isRestricted) {
+        var resBadge = createEl('span', 'ag-pt-badge ag-pt-badge--restricted ag-pt-badge--status', t.badgeRestricted);
+        resBadge.setAttribute('data-ag-pt-status', 'restricted');
+        leftCol.appendChild(resBadge);
       } else if (elMeta) {
         leftCol.appendChild(createEl('span', 'ag-pt-badge ag-pt-badge--locked ag-pt-badge--status', t.badgeLocked));
       }
@@ -6081,6 +6381,7 @@
         specimen.setAttribute('data-ag-pt-cat', elMeta.cat);
         if (modelEntry) specimen.classList.add('is-unlocked');
         if (isRetired) specimen.classList.add('is-retired');
+        if (isRestricted) specimen.classList.add('is-restricted');
         if (isEponym) specimen.classList.add('is-eponym');
         specimen.appendChild(createEl('span', 'ag-pt-insp-z', elMeta.z));
         specimen.appendChild(createEl('span', 'ag-pt-insp-sym', elMeta.sym));
@@ -6138,6 +6439,14 @@
             createEl('b', 'ag-pt-archive-dex-v', formatShortChronicleSpan(chronicle.released, chronicle.retired))
           );
           statsRow.appendChild(retChip);
+        } else if (isRestricted && chronicle) {
+          var resChip = createEl('span', 'ag-pt-archive-stat ag-pt-archive-dex ag-pt-archive-dex--restricted');
+          resChip.setAttribute('data-ag-pt-first-seen', chronicle.released);
+          resChip.setAttribute('data-ag-pt-restricted', '1');
+          resChip.setAttribute('title', t.chronicleRestrictedTitle(chronicle));
+          resChip.appendChild(createEl('b', 'ag-pt-archive-stat-k', t.chronicleRestrictedLabel));
+          resChip.appendChild(createEl('b', 'ag-pt-archive-dex-v', formatShortDexDate(chronicle.released)));
+          statsRow.appendChild(resChip);
         } else if (chronicle && chronicle.released) {
           var shipChip = createEl('span', 'ag-pt-archive-stat ag-pt-archive-dex ag-pt-archive-dex--chronicle');
           shipChip.setAttribute('data-ag-pt-first-seen', chronicle.released);
@@ -6163,7 +6472,7 @@
         archWrap.appendChild(statsRow);
 
         var archiveNoteText = arch.note;
-        if (chronicle && chronicle.status === 'retired') {
+        if (chronicle && (chronicle.status === 'retired' || isRestricted)) {
           archiveNoteText = chronicle.summary;
         } else if (chronicle && chronicle.released) {
           archiveNoteText = chronicle.released + (lang === 'zh' ? ' 发布 · ' : ' · ') + arch.note;
@@ -6207,6 +6516,16 @@
           spanBadge.setAttribute('data-ag-pt-chronicle-badge', 'retired');
           spanBadge.setAttribute('title', t.chronicleRetiredTitle(chronicle));
           topRow.appendChild(spanBadge);
+        } else if (isRestricted && chronicle) {
+          topRow.appendChild(createEl('span', 'ag-pt-insp-model', chronicle.model));
+          var resMonthBadge = createEl(
+            'span',
+            'ag-pt-badge ag-pt-badge--chronicle',
+            formatCompactChronicleMonth(chronicle.released)
+          );
+          resMonthBadge.setAttribute('data-ag-pt-chronicle-badge', 'restricted');
+          resMonthBadge.setAttribute('title', t.chronicleRestrictedTitle(chronicle));
+          topRow.appendChild(resMonthBadge);
         } else if (elMeta) {
           topRow.appendChild(
             createEl('span', 'ag-pt-insp-model', lang === 'zh' ? elMeta.zh + ' (' + elMeta.en + ')' : elMeta.en)
@@ -6281,6 +6600,11 @@
           hintLine.setAttribute('data-ag-pt-chronicle', 'retired');
           hintLine.setAttribute('title', t.chronicleRetiredTitle(chronicle));
           hintLine.textContent = t.chronicleRetiredHint(chronicle);
+        } else if (isRestricted && chronicle) {
+          hintLine.classList.add('is-chronicle');
+          hintLine.setAttribute('data-ag-pt-chronicle', 'restricted');
+          hintLine.setAttribute('title', t.chronicleRestrictedTitle(chronicle));
+          hintLine.textContent = t.chronicleRestrictedHint(chronicle);
         } else if (isEponym) {
           hintLine.classList.add('is-eponym');
           hintLine.setAttribute('data-ag-pt-eponym-note', 'mendeleev');
@@ -6448,7 +6772,7 @@
         ev.stopPropagation();
         state.recentDiscoveries = [];
         if (dexBanner.parentNode) dexBanner.parentNode.removeChild(dexBanner);
-        clampPopoverToViewport(clampTargetEl);
+        clampPopoverToViewport(clampTargetEl, { deferVertical: Boolean(popperEl) });
       });
 
       dexBanner.appendChild(bannerBtn);
@@ -7062,7 +7386,7 @@
           refreshHeatmapVisuals();
         }
       }
-      clampPopoverToViewport(clampTargetEl);
+      clampPopoverToViewport(clampTargetEl, { deferVertical: nextMode === 'periodic' && Boolean(popperEl) });
     }
 
     function switchScale(nextScale) {
@@ -7080,6 +7404,7 @@
 
       var nextMaxRow = computeEffectiveMaxRow(nextScale, elementMap);
       popoverEl.setAttribute('data-ag-pt-scale', nextScale);
+      rootEl.setAttribute('data-ag-pt-scale', nextScale);
       gridEl.setAttribute('data-ag-pt-scale', nextScale);
       gridEl.setAttribute('data-ag-pt-max-row', String(nextMaxRow));
 
@@ -7090,7 +7415,7 @@
         btnCompact.classList.remove('is-active');
         btnFull.classList.add('is-active');
       }
-      clampPopoverToViewport(clampTargetEl);
+      clampPopoverToViewport(clampTargetEl, { deferVertical: Boolean(popperEl) });
     }
 
     function applySkin(nextSkin) {
@@ -7119,7 +7444,7 @@
       }
       btnHeatmap.setAttribute('aria-pressed', state.heatmapMode ? 'true' : 'false');
       refreshHeatmapVisuals();
-      clampPopoverToViewport(clampTargetEl);
+      clampPopoverToViewport(clampTargetEl, { deferVertical: Boolean(popperEl) });
     }
 
     btnHeatmap.addEventListener('click', function (ev) {
@@ -7492,6 +7817,7 @@
           '[data-ag-pt-host], [data-ag-pt-shell], [data-ag-pt-popper], [data-ag-pt-clamp-target], [data-ag-pt-list-parent]'
         );
         for (var h = 0; h < hosts.length; h++) {
+          detachPopperSyncObserver(hosts[h]);
           if (hosts[h]._agPtClampRaf && typeof cancelAnimationFrame === 'function') {
             try {
               cancelAnimationFrame(hosts[h]._agPtClampRaf);

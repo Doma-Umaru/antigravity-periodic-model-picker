@@ -1416,7 +1416,7 @@ test('Installer CLI: install, idempotency, status, backup preservation, and clea
       })
     );
     assert.equal(statusOut.installed, true);
-    assert.equal(statusOut.version, '1.6.0');
+    assert.equal(statusOut.version, '1.6.1');
 
     // 4. Clean uninstall restores original content verbatim
     const uninstallOut = JSON.parse(
@@ -2992,7 +2992,7 @@ test('Productivity #7 (Local Only): Pure local usage heatmap, composition bar, t
   cleanup();
 });
 
-test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym marker (101 Md), and Elemental Dex discovery', () => {
+test('Playfulness #8: Model Chronicles (H/He/C/Ne, retired Ar, restricted Ti), Mendeleev eponym (101 Md), and Elemental Dex discovery', () => {
   const { doc } = createDomMock();
   doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
   const storageMap = new Map();
@@ -3006,9 +3006,13 @@ test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym m
     }
   });
 
-  // 1. Official element model chronicles & Mendeleev eponym helper (no geek easter-egg blurbs)
+  // 1. Official element model chronicles, versionless element matching (Gemini Titanium / Gemini Helium), & Mendeleev eponym
   assert.equal(api.getLockedElementEasterEgg, undefined, 'Geek easter-egg helper must be removed');
   assert.equal(api.getElementChronicle(1, 'zh').released, '2026-11-12');
+  const heChron = api.getElementChronicle(2, 'zh');
+  assert.equal(heChron.model, 'Gemini Helium');
+  assert.equal(heChron.released, '2026-12-18');
+  assert.equal(heChron.status, 'active');
   assert.equal(api.getElementChronicle(6, 'zh').released, '2026-11-10');
   assert.equal(api.getElementChronicle(10, 'zh').released, '2026-11-18');
   const arChron = api.getElementChronicle(18, 'zh');
@@ -3016,9 +3020,20 @@ test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym m
   assert.equal(arChron.released, '2026-09-30');
   assert.equal(arChron.retired, '2026-12-15');
   assert.equal(arChron.successor, 'Carbon');
+  const tiChron = api.getElementChronicle(22, 'zh');
+  assert.equal(tiChron.status, 'restricted');
+  assert.equal(tiChron.model, 'Gemini Titanium');
+  assert.equal(tiChron.released, '2026-12-16');
+  assert.equal(tiChron.program, 'Fairwind Beacon');
   assert.equal(api.getElementChronicle(92, 'zh'), null);
   assert.equal(api.isMendeleevEponym(101), true);
   assert.equal(api.isMendeleevEponym(92), false);
+
+  // Versionless Gemini element names (EN & ZH) match cleanly for Titanium & upcoming Helium
+  assert.equal(api.matchElementFromName('Gemini Titanium').z, 22);
+  assert.equal(api.matchElementFromName('Gemini 钛').z, 22);
+  assert.equal(api.matchElementFromName('Gemini Helium').z, 2);
+  assert.equal(api.matchElementFromName('Gemini 氦').z, 2);
 
   // 2. First run quietly initializes Dex baseline without firing false-alarm discovery banner
   const menu = doc.createElement('div');
@@ -3072,8 +3087,29 @@ test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym m
   assert.ok(menu.querySelector('.ag-pt-archive-note').textContent.includes('Carbon'));
   menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
 
-  // Switch to 1-118: normal locked 92 U shows clean muted text (zero geek commentary), 101 Md shows Mendeleev eponym marker
+  // Switch to 1-118: check restricted 22 Ti, clean locked 92 U, and Mendeleev eponym 101 Md
   menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+
+  const tiTile = menu.querySelector('[data-ag-pt-z="22"]');
+  assert.ok(tiTile);
+  assert.equal(tiTile.getAttribute('data-ag-pt-restricted'), '1');
+  assert.ok(tiTile.querySelector('.ag-pt-cell-resdot'), 'Restricted 22 Ti tile must render subtle ◇ marker');
+  tiTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(menu.querySelector('[data-ag-pt-status="restricted"]').textContent, '受限开放');
+  assert.equal(menu.querySelector('.ag-pt-insp-model').textContent, 'Gemini Titanium');
+  assert.equal(menu.querySelector('[data-ag-pt-chronicle-badge="restricted"]').textContent, '2026.12');
+  const tiHint = menu.querySelector('.ag-pt-insp-hint');
+  assert.equal(tiHint.getAttribute('data-ag-pt-chronicle'), 'restricted');
+  assert.ok(tiHint.textContent.includes('2026-12-16') && tiHint.textContent.includes('Fairwind Beacon'));
+
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const tiArchiveChip = menu.querySelector('.ag-pt-archive-dex--restricted');
+  assert.ok(tiArchiveChip, 'Restricted 22 Ti Archive face must show restricted ship chip');
+  assert.equal(tiArchiveChip.getAttribute('data-ag-pt-first-seen'), '2026-12-16');
+  assert.ok(tiArchiveChip.textContent.includes('受限') && tiArchiveChip.textContent.includes('12-16'));
+  assert.ok(menu.querySelector('.ag-pt-archive-note').textContent.includes('Fairwind Beacon'));
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+
   const uTile = menu.querySelector('[data-ag-pt-z="92"]');
   assert.ok(uTile);
   uTile.dispatchEvent({ type: 'mouseover', bubbles: true });
@@ -3095,24 +3131,43 @@ test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym m
   menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
   cleanup1();
 
-  // 3. Second run with newly unlocked future elements (22 Ti & 79 Au) -> triggers ✨ synthesis discovery banner & shimmer!
-  mkRow('Gemini 4 Titanium 中 新');
+  // 3. Second run with newly unlocked elements (2 He & 79 Au, plus authorized 22 Ti) -> triggers ✨ synthesis discovery banner!
+  mkRow('Gemini Helium 低 新');
+  mkRow('Gemini Titanium 中 新');
   mkRow('Gemini 4 Gold 高 新');
   const cleanup2 = api.startRuntime();
   const banner = menu.querySelector('.ag-pt-dex-banner');
   assert.ok(banner, 'Newly unlocked element must trigger Elemental Dex synthesis discovery banner');
-  assert.ok(banner.textContent.includes('22 Ti'));
-  assert.ok(banner.textContent.includes('等 2 项'));
+  assert.ok(banner.textContent.includes('2 He'));
+  assert.ok(banner.textContent.includes('等 3 项'));
 
-  // Clicking discovery banner auto-expands to 1-118 and inspects 22 Ti, whose Archive records local Seen date
+  // Clicking discovery banner inspects 2 He (shows official 2026-12-18 chronicle on Front & Archive);
+  // unchronicled 79 Au shows local Elemental Dex 收录 date in Physics Archive
   menu.querySelector('[data-ag-pt-action="inspect-discovery"]').click();
-  assert.equal(menu.querySelector('.ag-pt-grid').getAttribute('data-ag-pt-scale'), 'full');
-  assert.equal(menu.querySelector('[data-ag-pt-z="22"]').getAttribute('data-ag-pt-newly-synthesized'), '1');
-  assert.ok(menu.querySelector('.ag-pt-insp-model').textContent.includes('Titanium'));
+  assert.equal(menu.querySelector('[data-ag-pt-z="2"]').getAttribute('data-ag-pt-newly-synthesized'), '1');
+  assert.ok(menu.querySelector('.ag-pt-insp-model').textContent.includes('Helium'));
+  assert.equal(menu.querySelector('.ag-pt-hint-chronicle').getAttribute('data-ag-pt-chronicle-date'), '2026-12-18');
   menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
-  const tiDex = menu.querySelector('.ag-pt-archive-dex');
-  assert.ok(tiDex && tiDex.textContent.includes('收录'));
-  assert.match(tiDex.getAttribute('data-ag-pt-first-seen'), /^\d{4}-\d{2}-\d{2}$/);
+  const heChip = menu.querySelector('.ag-pt-archive-dex');
+  assert.ok(heChip && heChip.textContent.includes('发布') && heChip.textContent.includes('12-18'));
+  assert.equal(heChip.getAttribute('data-ag-pt-first-seen'), '2026-12-18');
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+
+  // When 22 Ti IS unlocked in an authorized account, it renders as normal unlocked (no restricted badge) with official release date
+  menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+  const tiUnlockedTile = menu.querySelector('[data-ag-pt-z="22"]');
+  assert.equal(tiUnlockedTile.hasAttribute('data-ag-pt-restricted'), false);
+  tiUnlockedTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(menu.querySelector('[data-ag-pt-status="restricted"]'), null);
+  assert.equal(menu.querySelector('.ag-pt-hint-chronicle').getAttribute('data-ag-pt-chronicle-date'), '2026-12-16');
+
+  // Unchronicled newly unlocked 79 Au records local Seen (收录) date in Physics Archive
+  const auTile = menu.querySelector('[data-ag-pt-z="79"]');
+  auTile.dispatchEvent({ type: 'mouseover', bubbles: true });
+  menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
+  const auDex = menu.querySelector('.ag-pt-archive-dex');
+  assert.ok(auDex && auDex.textContent.includes('收录'));
+  assert.match(auDex.getAttribute('data-ag-pt-first-seen'), /^\d{4}-\d{2}-\d{2}$/);
   menu.querySelector('[data-ag-pt-action="toggle-archive"]').click();
 
   // Dismissing banner removes it cleanly
@@ -3120,4 +3175,221 @@ test('Playfulness #8: Model Chronicles (H/C/Ne + retired Ar), Mendeleev eponym m
   assert.equal(menu.querySelector('.ag-pt-dex-banner'), null);
 
   cleanup2();
+});
+
+test('1-18 <-> 1-118 Scale Switch: 3-layer shell, two-step Radix Popper sync, & trigger active matching', () => {
+  const { doc } = createDomMock();
+  doc.documentElement.setAttribute('data-ag-lang', 'zh-CN');
+  const storageMap = new Map();
+  const observedPoppers = [];
+
+  class MockMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.target = null;
+      this.disconnected = false;
+    }
+    observe(target, opts) {
+      this.target = target;
+      if (target && target.hasAttribute && target.hasAttribute('data-radix-popper-content-wrapper')) {
+        observedPoppers.push(this);
+      }
+      this.opts = opts;
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+    takeRecords() {
+      return [];
+    }
+  }
+
+  let vpHeight = 900;
+  const { api } = loadRuntimeWithContext({
+    document: doc,
+    MutationObserver: MockMutationObserver,
+    getComputedStyle: (el) => ({
+      position: el === popper ? 'fixed' : 'static',
+      display: el === contentsWrap ? 'contents' : 'block'
+    }),
+    innerWidth: 1280,
+    innerHeight: 900,
+    requestAnimationFrame: (cb) => {
+      cb();
+      return 1;
+    },
+    cancelAnimationFrame: () => {},
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k)
+    }
+  });
+
+  // Trigger button with versionless name + adjacent effort span (no space in textContent)
+  const triggerBtn = doc.createElement('button');
+  triggerBtn.setAttribute('data-testid', 'model-selector-trigger');
+  const trigNameSpan = doc.createElement('span');
+  trigNameSpan.textContent = 'Gemini Neon';
+  const trigEffSpan = doc.createElement('span');
+  trigEffSpan.textContent = '超高';
+  triggerBtn.appendChild(trigNameSpan);
+  triggerBtn.appendChild(trigEffSpan);
+  doc.body.appendChild(triggerBtn);
+
+  // Simulate 3-layer nested shell + display:contents FocusScope + stale outer host attr
+  var popper = doc.createElement('div');
+  popper.setAttribute('data-radix-popper-content-wrapper', '');
+  popper.setAttribute('style', 'position: fixed; left: 0px; top: 0px; transform: translate(260px, 490px);');
+
+  const outerCard = doc.createElement('div');
+  outerCard.setAttribute('data-side', 'top');
+  // Deliberately plant a stale compact host marker on an outer wrapper to verify it gets stripped
+  outerCard.setAttribute('data-ag-pt-host', '1');
+  outerCard.setAttribute('data-ag-pt-scale', 'compact');
+
+  var contentsWrap = doc.createElement('div');
+  const midWrap = doc.createElement('div');
+  const innerWrap = doc.createElement('div');
+
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('data-side', 'top');
+
+  const mkRow = (txt) => {
+    const b = doc.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    b.setAttribute('aria-haspopup', 'menu');
+    b.textContent = txt;
+    menu.appendChild(b);
+    return b;
+  };
+  mkRow('Gemini Hydrogen 低 新');
+  mkRow('Gemini Helium 高 新');
+  mkRow('Gemini Carbon 中 新');
+  mkRow('Gemini Neon 超高 新');
+  mkRow('编排器 Gemini Neon · 超高 新');
+  mkRow('Claude Opus 5.5 中 新');
+
+  innerWrap.appendChild(menu);
+  midWrap.appendChild(innerWrap);
+  contentsWrap.appendChild(midWrap);
+  outerCard.appendChild(contentsWrap);
+  popper.appendChild(outerCard);
+  doc.body.appendChild(popper);
+
+  let popperY = 490; // 800 - 310 (compact)
+  const parseShiftY = (el) => {
+    const tr = el.style.getPropertyValue('translate');
+    if (!tr) return 0;
+    const parts = tr.trim().split(/\s+/);
+    return parseFloat(parts[1] || '0') || 0;
+  };
+  const currentHeight = () => (menu.getAttribute('data-ag-pt-scale') === 'full' ? 620 : 310);
+
+  popper.getBoundingClientRect = () => {
+    const h = currentHeight();
+    return { left: 260, top: popperY, width: 742, height: h, right: 1002, bottom: popperY + h };
+  };
+  outerCard.getBoundingClientRect = () => {
+    const h = currentHeight();
+    const sy = parseShiftY(outerCard);
+    return { left: 260, top: popperY + sy, width: 742, height: h, right: 1002, bottom: popperY + h + sy };
+  };
+  contentsWrap.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+  midWrap.getBoundingClientRect = () => outerCard.getBoundingClientRect();
+  innerWrap.getBoundingClientRect = () => outerCard.getBoundingClientRect();
+  menu.getBoundingClientRect = () => outerCard.getBoundingClientRect();
+
+  const cleanup = api.startRuntime();
+
+  // 0. Shell collection must walk past display:contents and pick true outermost visual shell (outerCard)
+  assert.equal(outerCard.getAttribute('data-ag-pt-shell'), '1');
+  assert.equal(outerCard.getAttribute('data-ag-pt-clamp-target'), '1');
+  assert.equal(outerCard.hasAttribute('data-ag-pt-host'), false, 'Stale outer host attr must be stripped');
+  assert.equal(outerCard.hasAttribute('data-ag-pt-scale'), false, 'Stale outer scale attr must be stripped');
+  assert.equal(contentsWrap.hasAttribute('data-ag-pt-shell'), false, 'display:contents wrapper must be skipped');
+  assert.equal(midWrap.getAttribute('data-ag-pt-shell'), '1');
+  assert.equal(midWrap.hasAttribute('data-ag-pt-clamp-target'), false);
+  assert.equal(innerWrap.getAttribute('data-ag-pt-shell'), '1');
+  assert.equal(innerWrap.hasAttribute('data-ag-pt-clamp-target'), false);
+  assert.equal(popper.getAttribute('data-ag-pt-popper'), '1');
+  assert.equal(observedPoppers.length, 1, 'Popper style MutationObserver must be attached to Radix popper wrapper');
+  const popperObs = observedPoppers[0];
+
+  // Active model matching from adjacent-span trigger "Gemini Neon" + "超高"
+  const neCell = menu.querySelector('[data-ag-pt-z="10"]');
+  assert.ok(neCell && neCell.classList.contains('ag-pt-cell--active'), '10 Ne must be marked active from trigger text');
+  assert.ok(neCell.querySelector('.ag-pt-cell-check'), 'Active 10 Ne must display check mark');
+  const orchChip = menu.querySelector('.ag-pt-dock-chip.is-orchestrator');
+  assert.ok(orchChip && !orchChip.classList.contains('is-active'), 'Orchestrator must NOT falsely match non-orch trigger');
+
+  assert.equal(outerCard.style.getPropertyValue('translate'), '');
+  assert.equal(outerCard.getBoundingClientRect().top, 490);
+  assert.equal(outerCard.getBoundingClientRect().bottom, 800);
+
+  // 1. Click 1-118: deferVertical must NOT inject premature negative translateY while waiting for Radix
+  const rootEl = menu.querySelector('.ag-pt-root');
+  const gridEl = menu.querySelector('.ag-pt-grid');
+  menu.querySelector('[data-ag-pt-action="scale-full"]').click();
+  assert.equal(rootEl.getAttribute('data-ag-pt-scale'), 'full');
+  assert.equal(gridEl.getAttribute('data-ag-pt-scale'), 'full');
+  assert.equal(gridEl.getAttribute('data-ag-pt-max-row'), '10');
+  assert.equal(menu.querySelectorAll('.ag-pt-cell').length, 118, 'All 118 element cells must mount in 1-118');
+  assert.equal(
+    outerCard.style.getPropertyValue('translate'),
+    '',
+    'Must NOT apply premature negative translateY before Radix updates transform (prevents detachment & upward jump)'
+  );
+
+  // 2. Step 1 non-positional Radix mutation (--radix-popper-available-height) must be ignored!
+  popper.setAttribute(
+    'style',
+    'position: fixed; left: 0px; top: 0px; transform: translate(260px, 490px); --radix-popper-available-height: 520px;'
+  );
+  popperObs.cb([{ type: 'attributes', attributeName: 'style', target: popper }]);
+  assert.equal(
+    outerCard.style.getPropertyValue('translate'),
+    '',
+    'Non-positional Radix CSS variable update must not trigger premature vertical jump'
+  );
+
+  // 3. Step 2 positional Radix mutation moves popperY = 800 - 620 = 180 -> reconciles cleanly at 0 translate
+  popperY = 180;
+  popper.setAttribute(
+    'style',
+    'position: fixed; left: 0px; top: 0px; transform: translate(260px, 180px); --radix-popper-available-height: 520px;'
+  );
+  popperObs.cb([{ type: 'attributes', attributeName: 'style', target: popper }]);
+  assert.equal(outerCard.style.getPropertyValue('translate'), '');
+  assert.equal(outerCard.getBoundingClientRect().top, 180);
+  assert.equal(outerCard.getBoundingClientRect().bottom, 800);
+
+  // 4. If Radix pushes top above viewport (popperY = -40), positional sync clamps cleanly to top = 14px
+  popperY = -40;
+  popper.setAttribute('style', 'position: fixed; left: 0px; top: 0px; transform: translate(260px, -40px);');
+  popperObs.cb([{ type: 'attributes', attributeName: 'style', target: popper }]);
+  assert.equal(outerCard.style.getPropertyValue('translate'), '0px 54px');
+  assert.equal(outerCard.getBoundingClientRect().top, 14);
+
+  // 5. Switch back 1-118 -> 1-18 while popperY is still -40: keeps header safely at top=14 (never flashes offscreen), then clears to '' once popper moves to 490
+  menu.querySelector('[data-ag-pt-action="scale-compact"]').click();
+  assert.equal(rootEl.getAttribute('data-ag-pt-scale'), 'compact');
+  assert.equal(
+    outerCard.style.getPropertyValue('translate'),
+    '0px 54px',
+    'Positive top-margin clamp must keep header inside viewport while popperY is still -40'
+  );
+  assert.equal(outerCard.getBoundingClientRect().top, 14);
+
+  popperY = 490;
+  popper.setAttribute('style', 'position: fixed; left: 0px; top: 0px; transform: translate(260px, 490px);');
+  popperObs.cb([{ type: 'attributes', attributeName: 'style', target: popper }]);
+  assert.equal(outerCard.style.getPropertyValue('translate'), '');
+  assert.equal(outerCard.getBoundingClientRect().top, 490);
+  assert.equal(outerCard.getBoundingClientRect().bottom, 800);
+
+  // 6. Cleanup disconnects popper sync observer cleanly
+  cleanup();
+  assert.equal(popperObs.disconnected, true, 'Cleanup must disconnect popper style MutationObserver');
 });
